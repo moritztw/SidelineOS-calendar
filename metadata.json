@@ -1,0 +1,6 @@
+{
+  "name": "SidelineOS Calendar Plugin",
+  "description": "Offizielles SidelineOS-Plugin (SDK v3.0 / Core 0.3.0) für Termine, Trainings, Spiele, iCal-Feeds und generische ui:entity-slot Integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

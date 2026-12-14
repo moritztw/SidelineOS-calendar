@@ -1,0 +1,61 @@
+name: Sync Docs (4-Section Docs-as-Code)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs/**'
+      - 'README.md'
+      - 'src/plugin/manifest.ts'
+      - 'migrations/**'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'README.md'
+      - 'src/plugin/manifest.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-sync-docs:
+    name: Validate 4-Section Docs & Sync
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify required 4-section docs-as-code files exist
+        run: |
+          set -euo pipefail
+          REQUIRED_FILES=(
+            "README.md"
+            "docs/01-overview.md"
+            "docs/02-setup-and-database.md"
+            "docs/03-api-and-entity-slots.md"
+            "docs/04-operations-and-security.md"
+            "docs/handshakes/calendar-entity-slots-handshake.md"
+            "migrations/001_init_plugin_calendar.sql"
+            "src/plugin/manifest.ts"
+          )
+          for file in "${REQUIRED_FILES[@]}"; do
+            if [[ ! -s "$file" ]]; then
+              echo "Missing or empty required docs-as-code file: $file"
+              exit 1
+            fi
+          done
+          echo "All 4-section Docs-as-Code files verified."
+
+      - name: Dispatch sync event to SidelineOS Docs Hub (main branch only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.DOCS_HUB_DISPATCH_TOKEN != ''
+        env:
+          DOCS_HUB_DISPATCH_TOKEN: ${{ secrets.DOCS_HUB_DISPATCH_TOKEN }}
+          DOCS_HUB_REPO: ${{ vars.DOCS_HUB_REPO || 'SidelineOS/SidelineOS-docs' }}
+        run: |
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${DOCS_HUB_DISPATCH_TOKEN}" \
+            "https://api.github.com/repos/${DOCS_HUB_REPO}/dispatches" \
+            -d "{\"event_type\":\"plugin-docs-updated\",\"client_payload\":{\"plugin\":\"calendar\",\"repo\":\"${GITHUB_REPOSITORY}\",\"sha\":\"${GITHUB_SHA}\"}}"
