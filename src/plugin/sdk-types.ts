@@ -1,43 +1,101 @@
-import type { ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
 /**
- * Contract types matching `@sidelineos/plugin-sdk` v3.0 (SidelineOS Core v0.3.0).
- * Keeping these types self-contained allows SidelineOS-calendar to build and run
- * both inside SidelineOS-core and as a standalone GitHub repository.
+ * Vollständiger `@sidelineos/plugin-sdk` v3.0 Vertrag (SidelineOS Core v0.3.0).
+ * Verbindliche Referenz: `/docs/handshakes/sdk-v3-specification.md`
  */
+export const SIDELINE_SDK_VERSION = '3.0' as const;
 
-export type PluginScopeType = 'user' | 'space';
+export type PluginId = string;
+export type UnterstuetzteSprache = 'de' | 'en';
 
-export type SpaceRole = 'SPACE_ADMIN' | 'STAFF' | 'MEMBER' | 'GUEST';
+export type SpaceKind =
+  | 'club'
+  | 'department'
+  | 'team'
+  | 'unit'
+  | 'event'
+  | 'group'
+  | 'project';
 
-export type SpaceLifecycleState = 'ACTIVE' | 'ARCHIVED' | 'LOCKED';
+export type SpaceRolle = 'SPACE_ADMIN' | 'STAFF' | 'MEMBER' | 'GUEST';
+/** Alias für Abwärtskompatibilität innerhalb lokaler Module */
+export type SpaceRole = SpaceRolle;
+
+export type SpaceStatus = 'ACTIVE' | 'ARCHIVED' | 'LOCKED';
+/** Alias für Abwärtskompatibilität innerhalb lokaler Module */
+export type SpaceLifecycleState = SpaceStatus;
+
+export type SpaceVisibility = 'private' | 'org' | 'public';
+export type SpaceJoinPolicy = 'invite_only' | 'approval' | 'open';
+export type SpaceStorageMode = 'own' | 'inherit_parent';
+
+export type PrincipalRef =
+  | `user:${string}`
+  | `space:${string}`
+  | `space-role:${string}:${SpaceRolle}`;
+
+export type GrantPermission = 'read' | 'comment' | 'write';
+
+export type ScopeTyp = 'user' | 'space';
+export type PluginScopeType = ScopeTyp;
+export type PluginScopeEbene = 'user' | 'space' | 'global';
+export type PluginSurfaceTyp = 'app' | 'headless' | 'system';
+
+export type PluginCatalogCategory =
+  | 'core'
+  | 'dev'
+  | 'tactics'
+  | 'creation'
+  | 'organisation'
+  | 'community'
+  | 'data';
+
+export type PluginNavigationSection =
+  | 'overview'
+  | 'organisation'
+  | 'tactics'
+  | 'creation'
+  | 'members'
+  | 'community'
+  | 'tools';
 
 export type PluginPermission =
   | 'db:plugin-schema'
+  | 'storage:user-rw'
+  | 'storage:space-rw'
   | 'notifications:send'
+  | 'notifications:channel'
   | 'share:public-links'
   | 'grants:manage'
   | 'metrics:emit'
+  | 'theme:presets'
   | 'ui:home-widget'
-  | 'ui:entity-slot';
+  | 'ui:profile-tab'
+  | 'ui:entity-slot'
+  | 'ui:account-panel'
+  | 'ui:space-panel'
+  | 'ui:system-panel';
 
 export interface SidebarNavItem {
   id: string;
   label: string;
   routeSegment: string;
+  requiredRoles?: SpaceRolle[];
 }
 
 export interface SidebarGroup {
   id: string;
   label: string;
   items: SidebarNavItem[];
+  requiredRoles?: SpaceRolle[];
 }
 
 export interface PluginWidgetDefinition {
   id: string;
   title: string;
   description: string;
-  scopes: PluginScopeType[];
+  scopes: ScopeTyp[];
   size: 'sm' | 'md' | 'lg';
   order: number;
   routeSegment: string;
@@ -52,47 +110,194 @@ export interface EntitySlotDeclaration {
   id: string;
   targetEntityType: string;
   label: string;
-  order: number;
-  placement: 'card' | 'tab';
+  labelEn?: string;
+  order?: number;
+  placement?: 'card' | 'tab';
 }
 
 export interface PluginManifest {
-  id: string;
+  id: PluginId;
   name: string;
   kurzbeschreibung: string;
   version: string;
   sdkVersion: '3.0';
   minCoreVersion: string;
-  catalogCategory: string;
+  catalogCategory: PluginCatalogCategory;
   icon: string;
   permissions: PluginPermission[];
   navigation: {
-    surface: 'app' | 'admin';
-    scopes: PluginScopeType[];
-    section: string;
-    order: number;
-    sidebarGroups: SidebarGroup[];
+    surface: PluginSurfaceTyp;
+    scopes: PluginScopeEbene[];
+    section?: PluginNavigationSection;
+    order?: number;
+    sidebarGroups?: SidebarGroup[];
   };
+  storagePrefix?: string;
+  repositoryUrl?: string;
+  author?: string;
   widgets?: PluginWidgetDefinition[];
   entityRoutes?: EntityRouteDefinition[];
   entitySlots?: EntitySlotDeclaration[];
 }
 
-export interface MemberSpaceContext {
-  spaceId: string;
+export interface BenutzerKonto {
+  uuid: string;
+  userId?: string;
+  username?: string;
+  displayName?: string;
+  anzeigename?: string;
+  email?: string;
+  istSysadmin?: boolean;
+}
+
+export interface SpaceKontext {
+  id: string;
+  parentSpaceId: string | null;
+  rootSpaceId: string;
+  depth: 0 | 1 | 2 | 3;
+  slug: string;
   name: string;
-  kind: 'team' | 'club' | 'unit' | 'group';
+  kind: SpaceKind;
+  description: string;
   accentColor: string;
-  effectiveRole: SpaceRole;
-  lifecycleState: SpaceLifecycleState;
+  visibility: SpaceVisibility;
+  joinPolicy: SpaceJoinPolicy;
+  memberListVisibility: 'members' | 'admins_only';
+  status: SpaceStatus;
+  lockOwnerNode?: string | null;
+  lockExpiresAt?: string | null;
+  inheritParentAdmins: boolean;
+  storageMode: SpaceStorageMode;
+  storageNodeId: string;
+  storageQuotaBytes: number | null;
+  storageUsedBytes: number;
+  storageSoftLimitPercent: number;
+  actorUri?: string | null;
+  homeInstance?: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface SpaceBreadcrumbEintrag {
+  id: string;
+  name: string;
+  slug: string;
+  kind: SpaceKind;
+  depth: 0 | 1 | 2 | 3;
+}
+
+export interface MemberSpaceSummary {
+  spaceId: string;
+  parentSpaceId?: string | null;
+  rootSpaceId?: string;
+  depth?: 0 | 1 | 2 | 3;
+  slug?: string;
+  name: string;
+  kind: SpaceKind;
+  accentColor: string;
+  status?: SpaceStatus;
+  lifecycleState?: SpaceStatus;
+  effectiveRole: SpaceRolle;
   tags: string[];
   allowMemberEventCreation?: boolean;
 }
 
-export interface CoreUserContext {
-  userId: string;
-  displayName: string;
-  email: string;
+/** Alias für lokale UI-Module */
+export type MemberSpaceContext = MemberSpaceSummary;
+
+export interface ActiveScope {
+  type: ScopeTyp;
+  spaceId?: string;
+}
+
+export interface ResourceGrantRecord {
+  id: string;
+  pluginId?: PluginId;
+  resourceType: string;
+  resourceId: string;
+  ownerPrincipal: PrincipalRef;
+  granteePrincipal: PrincipalRef;
+  permission: GrantPermission;
+  grantedBy: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+}
+
+export interface PluginGrantsScope {
+  grant(input: {
+    resourceType: string;
+    resourceId: string;
+    grantee: PrincipalRef;
+    permission?: GrantPermission;
+    expiresAt?: string | null;
+  }): Promise<ResourceGrantRecord>;
+  revoke(input: {
+    resourceType: string;
+    resourceId: string;
+    grantee: PrincipalRef;
+  }): Promise<boolean>;
+  listForResource(resourceType: string, resourceId: string): Promise<ResourceGrantRecord[]>;
+  listAccessibleForCurrentUser(resourceType?: string): Promise<ResourceGrantRecord[]>;
+  canCurrentUserAccess(
+    resourceType: string,
+    resourceId: string,
+    minPermission?: GrantPermission,
+  ): Promise<boolean>;
+}
+
+export interface PluginMetricsScope {
+  increment(metricKey: string, amount?: number): Promise<void> | void;
+}
+
+export interface NotificationSendInput {
+  title?: string;
+  titel?: string;
+  body?: string;
+  nachricht?: string;
+  entityUri?: string;
+  link?: string;
+  spaceId?: string | null;
+  recipientUserUuids?: string[];
+  category?: string;
+}
+
+export interface PluginNotificationsScope {
+  send(payload: NotificationSendInput): Promise<void> | void;
+}
+
+export interface PluginDbQueryResult<T = Record<string, unknown>> {
+  rows: T[];
+  rowCount: number | null;
+}
+
+export interface PluginDbScope {
+  query<T = Record<string, unknown>>(
+    sql: string,
+    params?: ReadonlyArray<unknown>,
+  ): Promise<PluginDbQueryResult<T>>;
+}
+
+export type PluginDatabaseClient = PluginDbScope;
+
+export interface PluginSearchResultItem {
+  id: string;
+  entityType: string;
+  title: string;
+  subtitle?: string;
+  uri: string;
+  spaceId?: string | null;
+  badge?: string;
+}
+
+export interface SearchEntityResult {
+  entityType: string;
+  entityUri: string;
+  title: string;
+  subtitle: string;
+  spaceId: string | null;
+  spaceName?: string;
+  accentColor?: string;
+  startsAt?: string;
 }
 
 export interface EntitySlotEventMeta {
@@ -110,83 +315,122 @@ export interface EntitySlotEventMeta {
 export interface RenderEntitySlotsParams {
   entityType: 'event' | string;
   entityUri: string;
-  entityMeta: EntitySlotEventMeta | Record<string, unknown>;
+  entityMeta?: EntitySlotEventMeta | Record<string, unknown>;
   placement?: 'card' | 'tab';
 }
 
-export interface SearchEntityResult {
-  entityType: string;
-  entityUri: string;
-  title: string;
-  subtitle: string;
-  spaceId: string | null;
-  spaceName?: string;
-  accentColor?: string;
-  startsAt?: string;
-}
-
-export interface NotificationPayload {
-  scopeType: PluginScopeType;
-  scopeId: string;
-  title: string;
-  body: string;
-  entityUri?: string;
-  category: 'event.created' | 'event.updated' | 'event.cancelled';
-}
-
-export interface GrantRecord {
-  id: string;
-  entityType: 'event';
-  entityId: string;
-  sourceSpaceId: string;
-  targetSpaceId: string;
-  accessLevel: 'READ';
-  createdBy: string;
-  createdAt: string;
-}
-
-export interface PluginDatabaseQueryResult<T = Record<string, unknown>> {
-  rows: T[];
-  rowCount: number;
-}
-
-export interface PluginDatabaseClient {
-  query<T = Record<string, unknown>>(
-    sql: string,
-    params?: ReadonlyArray<unknown>,
-  ): Promise<PluginDatabaseQueryResult<T>>;
-}
-
 export interface PluginLaufzeitKontext {
-  scopeType: PluginScopeType;
-  scopeId: string;
-  currentUser: CoreUserContext;
-  currentSpace: MemberSpaceContext | null;
-  memberSpaces: MemberSpaceContext[];
-  navigateToUri: (uri: string) => void;
-  navigateToRoute: (routeSegment: string) => void;
-  renderEntitySlots: (params: RenderEntitySlotsParams) => ReactNode;
-  notifications: {
-    send: (payload: NotificationPayload) => Promise<void> | void;
-  };
-  metrics: {
-    increment: (name: string, tags?: Record<string, string | number | boolean>) => void;
-  };
-  grants: {
-    listAccessibleForCurrentUser: (entityType: 'event') => Promise<string[]>;
-    listForEntity: (entityType: 'event', entityId: string) => Promise<GrantRecord[]>;
-    grantReadAccess: (params: {
-      entityType: 'event';
-      entityId: string;
-      sourceSpaceId: string;
-      targetSpaceId: string;
-    }) => Promise<GrantRecord>;
-    revokeGrant: (grantId: string) => Promise<void>;
-  };
-  publicLinks: {
-    buildIcalFeedUrl: (rawToken: string) => string;
-  };
+  activeScope: ActiveScope;
+  space: SpaceKontext | null;
+  spaceBreadcrumbs?: SpaceBreadcrumbEintrag[];
+  effectiveRole: SpaceRolle | null;
+  userTags?: string[];
+  memberSpaces: readonly MemberSpaceSummary[];
+  isReadOnly: boolean;
+  lockInfo?: { ownerNode: string; expiresAt: string | null } | null;
+  user?: BenutzerKonto;
+  locale?: UnterstuetzteSprache;
+  activeView?: string;
+  subPath?: string;
+  navigateToView?: (routeSegment: string) => void;
+  navigateToUri?: (uri: string) => void;
+  renderEntitySlots?: (params: RenderEntitySlotsParams) => ReactNode;
+  apiFetch?: (subPfad: string, init?: RequestInit) => Promise<Response>;
 }
+
+export interface PluginAnsichtProps {
+  ctx: PluginLaufzeitKontext;
+}
+
+export interface PluginHomeWidgetProps {
+  widgetId: string;
+  ctx: PluginLaufzeitKontext;
+}
+
+export interface SidelinePlugin {
+  manifest: PluginManifest;
+  HauptAnsicht?: ComponentType<PluginAnsichtProps>;
+  HomeWidget?: ComponentType<PluginHomeWidgetProps>;
+}
+
+export interface PluginHttpRequest {
+  method: string;
+  path?: string;
+  subPath?: string;
+  url?: string;
+  scope?: 'user' | 'space' | 'system' | 'public';
+  query?: Record<string, string | string[] | undefined>;
+  params?: Record<string, string>;
+  headers?: Record<string, string | string[] | undefined>;
+  body?: unknown;
+}
+
+export interface PluginHttpResponse {
+  status: number;
+  headers?: Record<string, string>;
+  body?: unknown;
+}
+
+export interface PluginBackendKontext {
+  pluginId: PluginId;
+  manifest: PluginManifest;
+  db: PluginDbScope;
+  user?: BenutzerKonto;
+  activeScope?: ActiveScope;
+  space?: SpaceKontext | null;
+  effectiveRole?: SpaceRolle | null;
+  userTags?: string[];
+  memberSpaces?: readonly MemberSpaceSummary[];
+  isReadOnly?: boolean;
+  lockInfo?: { ownerNode: string; expiresAt: string | null } | null;
+  grants?: PluginGrantsScope;
+  metrics?: PluginMetricsScope;
+  notifications?: PluginNotificationsScope;
+}
+
+export interface PluginMigrationDef {
+  id: string;
+  name: string;
+  sql: string;
+}
+
+export interface SidelineBackendPlugin {
+  manifest: PluginManifest;
+  migrations?: ReadonlyArray<PluginMigrationDef>;
+  handleRequest?: (
+    req: PluginHttpRequest,
+    ctx: PluginBackendKontext,
+  ) => Promise<PluginHttpResponse>;
+  handlePublicRequest?: (
+    req: PluginHttpRequest,
+    ctx: PluginBackendKontext,
+  ) => Promise<PluginHttpResponse>;
+  searchEntities?: (
+    query: string,
+    ctx: {
+      pluginId: PluginId;
+      manifest: PluginManifest;
+      db: PluginDbScope;
+      user: BenutzerKonto;
+      activeScope: ActiveScope;
+      space: SpaceKontext | null;
+      memberSpaces: readonly MemberSpaceSummary[];
+      grants?: PluginGrantsScope;
+    },
+  ) => Promise<readonly PluginSearchResultItem[]>;
+}
+
+export function definierePlugin(plugin: SidelinePlugin): SidelinePlugin {
+  return plugin;
+}
+
+export function definiereBackendPlugin(
+  plugin: SidelineBackendPlugin,
+): SidelineBackendPlugin {
+  return plugin;
+}
+
+// --- Calendar Domain Types ---
 
 export type CalendarEventStatus = 'SCHEDULED' | 'CANCELLED' | 'TENTATIVE';
 
@@ -199,7 +443,7 @@ export type CalendarEventCategory =
 
 export interface CalendarEvent {
   id: string;
-  ownerScopeType: PluginScopeType;
+  ownerScopeType: ScopeTyp;
   ownerScopeId: string;
   title: string;
   description: string;
@@ -227,7 +471,7 @@ export interface CalendarEventOccurrence extends CalendarEvent {
 }
 
 export interface CreateCalendarEventInput {
-  ownerScopeType: PluginScopeType;
+  ownerScopeType: ScopeTyp;
   ownerScopeId: string;
   title: string;
   description?: string;
@@ -260,7 +504,7 @@ export interface IcalFeedRecord {
   id: string;
   tokenHash: string;
   tokenPreview?: string;
-  ownerScopeType: PluginScopeType;
+  ownerScopeType: ScopeTyp;
   ownerScopeId: string;
   createdBy: string;
   label: string;
@@ -268,15 +512,13 @@ export interface IcalFeedRecord {
   createdAt: string;
 }
 
-export interface CalendarBackendContext {
-  scopeType: PluginScopeType;
-  scopeId: string;
-  currentUser: CoreUserContext;
-  currentSpace: MemberSpaceContext | null;
-  memberSpaces: MemberSpaceContext[];
-  db: PluginDatabaseClient;
-  notifications: PluginLaufzeitKontext['notifications'];
-  metrics: PluginLaufzeitKontext['metrics'];
-  grants: PluginLaufzeitKontext['grants'];
-  publicLinks: PluginLaufzeitKontext['publicLinks'];
+export interface GrantRecord {
+  id: string;
+  entityType: 'event';
+  entityId: string;
+  sourceSpaceId: string;
+  targetSpaceId: string;
+  accessLevel: 'READ';
+  createdBy: string;
+  createdAt: string;
 }

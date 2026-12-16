@@ -289,7 +289,7 @@ export class CalendarRepository {
       WHERE id = $1 AND owner_scope_type = $2 AND owner_scope_id = $3
     `;
     const result = await this.db.query(sql, [eventId, scopeType, scopeId]);
-    return result.rowCount > 0;
+    return (result.rowCount ?? 0) > 0;
   }
 
   /**
@@ -384,7 +384,7 @@ export class CalendarRepository {
       WHERE id = $1 AND owner_scope_type = $2 AND owner_scope_id = $3
     `;
     const result = await this.db.query(sql, [feedId, scopeType, scopeId]);
-    return result.rowCount > 0;
+    return (result.rowCount ?? 0) > 0;
   }
 
   async findActiveFeedByTokenHash(tokenHash: string): Promise<IcalFeedRecord | null> {

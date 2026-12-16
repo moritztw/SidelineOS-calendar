@@ -47,36 +47,32 @@ CREATE TABLE IF NOT EXISTS plugin_calendar.ical_feeds (
 );`;
 
 const REPO_TREE_PREVIEW = `SidelineOS-calendar/
+├── LICENSE                        # GNU AGPLv3 (Pflicht im Paket-Root)
+├── plugin.json                    # Root-Manifest für SidelineOS-Core Installer (SDK v3.0)
+├── package.json
 ├── .github/workflows/
-│   ├── ci.yml                     # TypeScript & Build Check
+│   ├── ci.yml                     # TypeScript, Build & dist/server.mjs Prüfung
 │   └── sync-docs.yml              # 4-Sektionen Docs-as-Code Sync
+├── dist/                          # Erzeugt via npm run build
+│   ├── client.js                  # Frontend-ESM-Bundle (definierePlugin, React external)
+│   ├── client.css                 # Kompiliertes Plugin-Stylesheet
+│   └── server.mjs                 # Backend-ESM-Bundle (definiereBackendPlugin)
 ├── docs/
-│   ├── 01-overview.md             # Sektion 1: Architektur & Scopes
-│   ├── 02-setup-and-database.md   # Sektion 2: Manifest & plugin_calendar SQL
-│   ├── 03-api-and-entity-slots.md # Sektion 3: API, Entity-Slots & Rollenmatrix
-│   ├── 04-operations-and-security.md # Sektion 4: Metriken, iCal & Sicherheit
+│   ├── 01-ueberblick.md           # Sektion 1: Überblick & Scopes
+│   ├── 02-einrichtung.md          # Sektion 2: Paketstruktur & plugin_calendar SQL
+│   ├── 03-architektur-und-api.md  # Sektion 3: API v3, Entity-Slots & Rollenmatrix
+│   ├── 04-entwicklung.md          # Sektion 4: Build, Metriken & Sicherheit
 │   └── handshakes/
 │       └── calendar-entity-slots-handshake.md
 ├── migrations/
 │   └── 001_init_plugin_calendar.sql
-├── plugin.json                    # Root-Manifest für SidelineOS-Core Installer (SDK v3.0)
-├── src/plugin/
-│   ├── index.ts                   # Offizieller Plugin-Entrypoint
-│   ├── manifest.ts                # Typisierter Re-Export von plugin.json
-│   ├── sdk-types.ts               # @sidelineos/plugin-sdk v3.0 Verträge
-│   ├── backend/
-│   │   ├── handlers.ts            # CRUD, searchEntities, Metrics, Notifications
-│   │   ├── repository.ts          # Parametrisierte SQL-Queries (ohne core.* JOIN)
-│   │   ├── permissions.ts         # Rollenmatrix + 409 ARCHIVED / 423 LOCKED
-│   │   ├── ical.ts                # RFC 5545 .ics Serializer & SHA-256 Token-Hash
-│   │   └── rrule.ts               # RFC 5545 RRULE Parser & Expander
-│   └── ui/
-│       ├── AgendaView.tsx         # Übersicht & /me/calendar Space-Filter
-│       ├── MonthWeekView.tsx      # Monats- & Wochenraster
-│       ├── EventDetailView.tsx    # Detail-Hostseite mit renderEntitySlots(...)
-│       ├── FeedsView.tsx          # iCal-Abo-Feeds & .ics Export
-│       ├── UpcomingEventsWidget.tsx # ui:home-widget (Nächste Termine)
-│       └── EntitySlotsHost.tsx    # Core-Slot-Renderer mit ErrorBoundary pro Slot
+├── scripts/
+│   └── build-plugin.mjs           # Baut client.js, client.css & server.mjs
+├── src/
+│   ├── client.tsx                 # Offizieller Frontend-Entrypoint (definierePlugin)
+│   ├── client.css                 # Plugin-Stylesheet
+│   ├── server.ts                  # Offizieller Backend-Entrypoint (definiereBackendPlugin)
+│   └── plugin/                    # Domain-Module, Repository, RRULE, iCal & UI-Views
 └── README.md`;
 
 export function ContractInspectorModal({

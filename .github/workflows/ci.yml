@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   typecheck-and-build:
-    name: TypeScript & Production Build
+    name: TypeScript & SidelineOS Plugin Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -24,10 +24,18 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install --include=dev --legacy-peer-deps --no-audit --no-fund
 
       - name: Run TypeScript type check
         run: npm run lint
 
-      - name: Build production bundle
+      - name: Build SidelineOS plugin bundles & preview
         run: npm run build
+
+      - name: Verify dist/client.js, dist/client.css, dist/server.mjs
+        run: |
+          set -euo pipefail
+          test -s dist/client.js
+          test -s dist/client.css
+          test -s dist/server.mjs
+          node -e "import('./dist/server.mjs').then(m => { if (!m.default?.manifest?.id || typeof m.default?.handleRequest !== 'function') process.exit(1); console.log('Verified server.mjs:', m.default.manifest.id); })"

@@ -1,0 +1,9 @@
+/* SidelineOS-calendar Plugin Stylesheet (dist/client.css)
+ * Kompatibel mit SidelineOS-core Theme-Variablen (--sl-*) und Tailwind Utility-Klassen.
+ */
+
+@import "tailwindcss";
+
+.sl-calendar-root {
+  font-variant-numeric: tabular-nums;
+}

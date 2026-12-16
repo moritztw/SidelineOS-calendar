@@ -477,7 +477,7 @@ export default function App() {
                   />
                   <span className="truncate">{space.name}</span>
                 </span>
-                {space.lifecycleState !== 'ACTIVE' && (
+                {space.lifecycleState && space.lifecycleState !== 'ACTIVE' && (
                   <span
                     className={`text-[10px] shrink-0 ${
                       isSelected ? 'text-slate-300' : 'text-slate-400'
@@ -696,7 +696,9 @@ export default function App() {
                       <span aria-hidden="true">·</span>
                       <span>Rolle: {ROLE_LABELS_DE[currentSpace.effectiveRole]}</span>
                       <span aria-hidden="true">·</span>
-                      <span>{LIFECYCLE_LABELS_DE[currentSpace.lifecycleState]}</span>
+                      <span>
+                        {LIFECYCLE_LABELS_DE[currentSpace.lifecycleState ?? 'ACTIVE']}
+                      </span>
                     </>
                   )}
                   {scopeType === 'user' && (

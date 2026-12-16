@@ -2,17 +2,30 @@
   "name": "@sidelineos/plugin-calendar",
   "version": "1.0.0",
   "description": "Offizielles SidelineOS-Plugin (SDK v3.0) für Kalender, Termine, iCal-Feeds und generische Entity-Slots.",
+  "license": "AGPL-3.0-or-later",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/plugin/index.ts",
     "./plugin.json": "./plugin.json",
-    "./manifest": "./src/plugin/manifest.ts",
-    "./backend": "./src/plugin/backend/handlers.ts"
+    "./client": "./dist/client.js",
+    "./server": "./dist/server.mjs",
+    "./manifest": "./src/plugin/manifest.ts"
+  },
+  "peerDependencies": {
+    "@sidelineos/plugin-sdk": "^3.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@sidelineos/plugin-sdk": {
+      "optional": true
+    }
   },
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
-    "build": "vite build",
+    "build": "vite build && node scripts/build-plugin.mjs",
+    "build:plugin": "node scripts/build-plugin.mjs",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"

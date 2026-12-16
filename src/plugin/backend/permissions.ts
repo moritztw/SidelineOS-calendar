@@ -1,126 +1,122 @@
 import type {
-  MemberSpaceContext,
-  PluginScopeType,
-  SpaceLifecycleState,
-  SpaceRole,
+  MemberSpaceSummary,
+  ScopeTyp,
+  SpaceRolle,
+  SpaceStatus,
 } from '../sdk-types';
 
 /**
- * Fehlerklasse mit explizitem HTTP-Statuscode gemäß Abschnitt 5 der Handshake-Vorlage:
+ * Fehlerklasse mit explizitem HTTP-Statuscode gemäß Abschnitt 5 der Handshake-Vorlage
+ * & SDK v3.0 Gateway-Vertrag:
  * - 403 Forbidden: Fehlende Rollenberechtigung
- * - 409 Conflict: Space ist ARCHIVED
- * - 423 Locked: Space ist LOCKED
+ * - 409 SPACE_ARCHIVED: Space ist ARCHIVED
+ * - 423 SPACE_LOCKED: Space ist LOCKED
  */
 export class CalendarPermissionError extends Error {
   public readonly statusCode: 403 | 409 | 423;
   public readonly code: 'FORBIDDEN' | 'SPACE_ARCHIVED' | 'SPACE_LOCKED';
+  public readonly lockOwnerNode?: string | null;
+  public readonly lockExpiresAt?: string | null;
 
   constructor(
     statusCode: 403 | 409 | 423,
     code: 'FORBIDDEN' | 'SPACE_ARCHIVED' | 'SPACE_LOCKED',
     message: string,
+    lockMeta?: { lockOwnerNode?: string | null; lockExpiresAt?: string | null },
   ) {
     super(message);
     this.name = 'CalendarPermissionError';
     this.statusCode = statusCode;
     this.code = code;
+    this.lockOwnerNode = lockMeta?.lockOwnerNode;
+    this.lockExpiresAt = lockMeta?.lockExpiresAt;
   }
 }
 
 export interface PermissionCheckContext {
-  scopeType: PluginScopeType;
+  scopeType: ScopeTyp;
   scopeId: string;
   currentUserId: string;
-  currentSpace: MemberSpaceContext | null;
+  currentSpace: MemberSpaceSummary | null;
+  effectiveRole?: SpaceRolle | null;
+  spaceStatus?: SpaceStatus | null;
+  isReadOnly?: boolean;
+  lockInfo?: { ownerNode: string; expiresAt: string | null } | null;
 }
 
 export function getLifecycleWriteBlock(
-  lifecycleState: SpaceLifecycleState | undefined,
+  lifecycleState: SpaceStatus | null | undefined,
+  lockInfo?: { ownerNode: string; expiresAt: string | null } | null,
 ): CalendarPermissionError | null {
   if (lifecycleState === 'ARCHIVED') {
     return new CalendarPermissionError(
       409,
       'SPACE_ARCHIVED',
-      'Schreibzugriff abgelehnt (409): Dieser Space ist archiviert und befindet sich im reinen Lesemodus.',
+      'Schreibzugriff abgelehnt (409 SPACE_ARCHIVED): Dieser Space ist archiviert und befindet sich im reinen Lesemodus.',
     );
   }
   if (lifecycleState === 'LOCKED') {
+    const ownerHint = lockInfo?.ownerNode ? ` (Inhaber: ${lockInfo.ownerNode})` : '';
     return new CalendarPermissionError(
       423,
       'SPACE_LOCKED',
-      'Schreibzugriff abgelehnt (423): Dieser Space ist gesperrt. Termine können derzeit nicht verändert werden.',
+      `Schreibzugriff abgelehnt (423 SPACE_LOCKED): Dieser Space ist derzeit gesperrt${ownerHint}.`,
+      {
+        lockOwnerNode: lockInfo?.ownerNode ?? null,
+        lockExpiresAt: lockInfo?.expiresAt ?? null,
+      },
     );
   }
   return null;
 }
 
-/**
- * Lesen & .ics Export:
- * - SPACE_ADMIN, STAFF, MEMBER, GUEST: Ja
- * - user-Scope: Eigene Termine + memberSpaces
- */
 export function canReadEvents(ctx: PermissionCheckContext): boolean {
   if (ctx.scopeType === 'user') {
     return ctx.scopeId === ctx.currentUserId;
   }
+  if (ctx.effectiveRole) return true;
   return ctx.currentSpace !== null && ctx.currentSpace.spaceId === ctx.scopeId;
 }
 
-/**
- * Termin erstellen / bearbeiten / absagen:
- * - SPACE_ADMIN, STAFF: Ja (solange Space ACTIVE)
- * - MEMBER: Nein (optional konfigurierbar via allowMemberEventCreation)
- * - GUEST: Nein
- * - user-Scope: Eigene persönliche Termine Ja
- */
 export function canWriteEvents(ctx: PermissionCheckContext): boolean {
   if (ctx.scopeType === 'user') {
     return ctx.scopeId === ctx.currentUserId;
   }
-  if (!ctx.currentSpace || ctx.currentSpace.spaceId !== ctx.scopeId) {
+  if (ctx.isReadOnly) return false;
+  const status = ctx.spaceStatus ?? ctx.currentSpace?.status ?? ctx.currentSpace?.lifecycleState;
+  if (getLifecycleWriteBlock(status, ctx.lockInfo)) {
     return false;
   }
-  if (getLifecycleWriteBlock(ctx.currentSpace.lifecycleState)) {
-    return false;
-  }
-  const role: SpaceRole = ctx.currentSpace.effectiveRole;
+  const role: SpaceRolle | null =
+    ctx.effectiveRole ?? ctx.currentSpace?.effectiveRole ?? null;
   if (role === 'SPACE_ADMIN' || role === 'STAFF') {
     return true;
   }
-  if (role === 'MEMBER' && ctx.currentSpace.allowMemberEventCreation === true) {
+  if (role === 'MEMBER' && ctx.currentSpace?.allowMemberEventCreation === true) {
     return true;
   }
   return false;
 }
 
-/**
- * Space-iCal-Feed verwalten / widerrufen:
- * - SPACE_ADMIN, STAFF: Ja (solange Space ACTIVE)
- * - MEMBER, GUEST: Nein
- * - user-Scope: Eigener Feed Ja
- */
 export function canManageFeeds(ctx: PermissionCheckContext): boolean {
   if (ctx.scopeType === 'user') {
     return ctx.scopeId === ctx.currentUserId;
   }
-  if (!ctx.currentSpace || ctx.currentSpace.spaceId !== ctx.scopeId) {
+  if (ctx.isReadOnly) return false;
+  const status = ctx.spaceStatus ?? ctx.currentSpace?.status ?? ctx.currentSpace?.lifecycleState;
+  if (getLifecycleWriteBlock(status, ctx.lockInfo)) {
     return false;
   }
-  if (getLifecycleWriteBlock(ctx.currentSpace.lifecycleState)) {
-    return false;
-  }
-  return (
-    ctx.currentSpace.effectiveRole === 'SPACE_ADMIN' ||
-    ctx.currentSpace.effectiveRole === 'STAFF'
-  );
+  const role: SpaceRolle | null =
+    ctx.effectiveRole ?? ctx.currentSpace?.effectiveRole ?? null;
+  return role === 'SPACE_ADMIN' || role === 'STAFF';
 }
 
-/**
- * Erzwingt Schreibberechtigung inkl. exakter HTTP-Statuscodes (409/423/403).
- */
 export function assertCanWriteEvents(ctx: PermissionCheckContext): void {
   if (ctx.scopeType === 'space') {
-    const lifecycleBlock = getLifecycleWriteBlock(ctx.currentSpace?.lifecycleState);
+    const status =
+      ctx.spaceStatus ?? ctx.currentSpace?.status ?? ctx.currentSpace?.lifecycleState;
+    const lifecycleBlock = getLifecycleWriteBlock(status, ctx.lockInfo);
     if (lifecycleBlock) {
       throw lifecycleBlock;
     }
@@ -136,7 +132,9 @@ export function assertCanWriteEvents(ctx: PermissionCheckContext): void {
 
 export function assertCanManageFeeds(ctx: PermissionCheckContext): void {
   if (ctx.scopeType === 'space') {
-    const lifecycleBlock = getLifecycleWriteBlock(ctx.currentSpace?.lifecycleState);
+    const status =
+      ctx.spaceStatus ?? ctx.currentSpace?.status ?? ctx.currentSpace?.lifecycleState;
+    const lifecycleBlock = getLifecycleWriteBlock(status, ctx.lockInfo);
     if (lifecycleBlock) {
       throw lifecycleBlock;
     }

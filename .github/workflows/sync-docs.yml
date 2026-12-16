@@ -8,6 +8,7 @@ on:
       - 'docs/**'
       - 'README.md'
       - 'plugin.json'
+      - 'LICENSE'
       - 'src/plugin/manifest.ts'
       - 'migrations/**'
   pull_request:
@@ -15,6 +16,7 @@ on:
       - 'docs/**'
       - 'README.md'
       - 'plugin.json'
+      - 'LICENSE'
       - 'src/plugin/manifest.ts'
   workflow_dispatch:
 
@@ -23,33 +25,35 @@ permissions:
 
 jobs:
   validate-and-sync-docs:
-    name: Validate 4-Section Docs & Sync
+    name: Validate 4-Section Docs & Plugin Contract
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify required 4-section docs-as-code files and plugin.json exist
+      - name: Verify required 4-section docs-as-code files, LICENSE, and plugin.json exist
         run: |
           set -euo pipefail
           REQUIRED_FILES=(
+            "LICENSE"
             "plugin.json"
             "README.md"
-            "docs/01-overview.md"
-            "docs/02-setup-and-database.md"
-            "docs/03-api-and-entity-slots.md"
-            "docs/04-operations-and-security.md"
+            "docs/01-ueberblick.md"
+            "docs/02-einrichtung.md"
+            "docs/03-architektur-und-api.md"
+            "docs/04-entwicklung.md"
             "docs/handshakes/calendar-entity-slots-handshake.md"
             "migrations/001_init_plugin_calendar.sql"
-            "src/plugin/manifest.ts"
+            "src/client.tsx"
+            "src/server.ts"
           )
           for file in "${REQUIRED_FILES[@]}"; do
             if [[ ! -s "$file" ]]; then
-              echo "Missing or empty required docs-as-code file: $file"
+              echo "Missing or empty required file: $file"
               exit 1
             fi
           done
-          node -e "const m = JSON.parse(require('fs').readFileSync('plugin.json', 'utf8')); if (m.id !== 'calendar' || m.sdkVersion !== '3.0') process.exit(1);"
+          node -e "const m = JSON.parse(require('fs').readFileSync('plugin.json', 'utf8')); if (m.id !== 'calendar' || m.sdkVersion !== '3.0' || m.catalogCategory !== 'organisation') process.exit(1);"
           echo "All 4-section Docs-as-Code files and plugin.json verified."
 
       - name: Dispatch sync event to SidelineOS Docs Hub (main branch only)

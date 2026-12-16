@@ -1,9 +1,10 @@
 import type {
-  CalendarBackendContext,
   CalendarEvent,
   CreateCalendarEventInput,
   IcalFeedRecord,
-  SearchEntityResult,
+  PluginBackendKontext,
+  PluginSearchResultItem,
+  ScopeTyp,
   UpdateCalendarEventInput,
 } from '../sdk-types';
 import {
@@ -16,6 +17,7 @@ import {
   assertCanWriteEvents,
   CalendarPermissionError,
   canReadEvents,
+  type PermissionCheckContext,
 } from './permissions';
 import { CalendarRepository } from './repository';
 
@@ -38,60 +40,81 @@ function formatDateTimeDe(iso: string): string {
 export interface CalendarBackendService {
   listEvents: (range?: { from?: string; to?: string }) => Promise<CalendarEvent[]>;
   getEvent: (eventId: string) => Promise<CalendarEvent | null>;
-  createEvent: (input: Omit<CreateCalendarEventInput, 'ownerScopeType' | 'ownerScopeId'>) => Promise<CalendarEvent>;
+  createEvent: (
+    input: Omit<CreateCalendarEventInput, 'ownerScopeType' | 'ownerScopeId'>,
+  ) => Promise<CalendarEvent>;
   updateEvent: (eventId: string, patch: UpdateCalendarEventInput) => Promise<CalendarEvent>;
   cancelEvent: (eventId: string, reason?: string) => Promise<CalendarEvent>;
   deleteEvent: (eventId: string) => Promise<void>;
   exportEventIcs: (eventId: string) => Promise<{ filename: string; content: string }>;
   exportScopeIcs: () => Promise<{ filename: string; content: string }>;
   listFeeds: () => Promise<IcalFeedRecord[]>;
-  createFeed: (label: string) => Promise<{ feed: IcalFeedRecord; rawToken: string; feedUrl: string }>;
+  createFeed: (
+    label: string,
+  ) => Promise<{ feed: IcalFeedRecord; rawToken: string; publicPath: string }>;
   revokeFeed: (feedId: string) => Promise<void>;
-  resolvePublicFeedIcs: (rawToken: string) => Promise<{ filename: string; content: string } | null>;
+  resolvePublicFeedIcs: (
+    rawToken: string,
+  ) => Promise<{ filename: string; content: string } | null>;
 }
 
 /**
- * Kern-Backend-Service für `SidelineOS-calendar`.
- * Erzwingt Mandantentrennung, Rollen- & Lifecycle-Schutz (403/409/423),
- * sendet Benachrichtigungen über `ctx.notifications.send` und emittiert
- * Metriken über `ctx.metrics.increment`.
+ * Programmierbarer Backend-Service-Wrapper auf Basis von `PluginBackendKontext` (SDK v3.0).
  */
-export function createCalendarBackend(ctx: CalendarBackendContext): CalendarBackendService {
+export function createCalendarBackend(ctx: PluginBackendKontext): CalendarBackendService {
   const repo = new CalendarRepository(ctx.db);
-  const permCtx = {
-    scopeType: ctx.scopeType,
-    scopeId: ctx.scopeId,
-    currentUserId: ctx.currentUser.userId,
-    currentSpace: ctx.currentSpace,
+  const userUuid = ctx.user?.uuid ?? ctx.user?.userId ?? '';
+  const scopeType: ScopeTyp = ctx.activeScope?.type ?? 'user';
+  const scopeId =
+    scopeType === 'space'
+      ? ctx.activeScope?.spaceId ?? ctx.space?.id ?? ''
+      : userUuid;
+  const memberSpaces = ctx.memberSpaces ?? [];
+  const currentSpace =
+    memberSpaces.find((s) => s.spaceId === scopeId) ?? null;
+
+  const permCtx: PermissionCheckContext = {
+    scopeType,
+    scopeId,
+    currentUserId: userUuid,
+    currentSpace,
+    effectiveRole: ctx.effectiveRole ?? currentSpace?.effectiveRole ?? null,
+    spaceStatus: ctx.space?.status ?? currentSpace?.status ?? null,
+    isReadOnly: ctx.isReadOnly,
+    lockInfo: ctx.lockInfo ?? null,
   };
 
   return {
     async listEvents(range) {
       if (!canReadEvents(permCtx)) {
-        throw new CalendarPermissionError(403, 'FORBIDDEN', 'Kein Lesezugriff auf diesen Kalender-Scope.');
-      }
-      const grantedEventIds = await ctx.grants.listAccessibleForCurrentUser('event');
-      if (ctx.scopeType === 'user') {
-        const spaceIds = ctx.memberSpaces.map((s) => s.spaceId);
-        return repo.listUserAggregatedEvents(
-          ctx.currentUser.userId,
-          spaceIds,
-          grantedEventIds,
-          range,
+        throw new CalendarPermissionError(
+          403,
+          'FORBIDDEN',
+          'Kein Lesezugriff auf diesen Kalender-Scope.',
         );
       }
-      return repo.listSpaceEvents(ctx.scopeId, grantedEventIds, range);
+      const grants = ctx.grants
+        ? await ctx.grants.listAccessibleForCurrentUser('event')
+        : [];
+      const grantedEventIds = grants.map((g) => g.resourceId);
+      if (scopeType === 'user') {
+        const spaceIds = memberSpaces.map((s) => s.spaceId);
+        return repo.listUserAggregatedEvents(userUuid, spaceIds, grantedEventIds, range);
+      }
+      return repo.listSpaceEvents(scopeId, grantedEventIds, range);
     },
 
     async getEvent(eventId) {
       if (!canReadEvents(permCtx)) {
         throw new CalendarPermissionError(403, 'FORBIDDEN', 'Kein Lesezugriff auf diesen Termin.');
       }
-      const grantedEventIds = await ctx.grants.listAccessibleForCurrentUser('event');
+      const grants = ctx.grants
+        ? await ctx.grants.listAccessibleForCurrentUser('event')
+        : [];
       return repo.getEventById(eventId, {
-        userId: ctx.currentUser.userId,
-        memberSpaceIds: ctx.memberSpaces.map((s) => s.spaceId),
-        grantedEventIds,
+        userId: userUuid,
+        memberSpaceIds: memberSpaces.map((s) => s.spaceId),
+        grantedEventIds: grants.map((g) => g.resourceId),
       });
     },
 
@@ -99,105 +122,67 @@ export function createCalendarBackend(ctx: CalendarBackendContext): CalendarBack
       assertCanWriteEvents(permCtx);
       const created = await repo.createEvent(
         createId('evt'),
-        {
-          ...input,
-          ownerScopeType: ctx.scopeType,
-          ownerScopeId: ctx.scopeId,
-        },
-        ctx.currentUser.userId,
+        { ...input, ownerScopeType: scopeType, ownerScopeId: scopeId },
+        userUuid,
       );
-
-      ctx.metrics.increment('calendar.event.created', {
-        scopeType: ctx.scopeType,
-        category: created.category,
-        recurring: Boolean(created.rrule),
-      });
-
-      await ctx.notifications.send({
-        scopeType: ctx.scopeType,
-        scopeId: ctx.scopeId,
+      await ctx.metrics?.increment('calendar.event.created', 1);
+      await ctx.notifications?.send({
         title: `Neuer Termin: ${created.title}`,
         body: `${formatDateTimeDe(created.startsAt)}${created.location ? ` · ${created.location}` : ''}`,
         entityUri: `sideline://calendar/event/${created.id}`,
+        spaceId: scopeType === 'space' ? scopeId : null,
         category: 'event.created',
       });
-
       return created;
     },
 
     async updateEvent(eventId, patch) {
       assertCanWriteEvents(permCtx);
-      const updated = await repo.updateEvent(eventId, ctx.scopeType, ctx.scopeId, patch);
-      if (!updated) {
-        throw new Error('Termin wurde im aktuellen Scope nicht gefunden.');
-      }
-
-      ctx.metrics.increment('calendar.event.updated', {
-        scopeType: ctx.scopeType,
-        status: updated.status,
-      });
-
-      await ctx.notifications.send({
-        scopeType: ctx.scopeType,
-        scopeId: ctx.scopeId,
+      const updated = await repo.updateEvent(eventId, scopeType, scopeId, patch);
+      if (!updated) throw new Error('Termin wurde im aktuellen Scope nicht gefunden.');
+      await ctx.metrics?.increment('calendar.event.updated', 1);
+      await ctx.notifications?.send({
         title: `Termin aktualisiert: ${updated.title}`,
         body: `${formatDateTimeDe(updated.startsAt)}${updated.location ? ` · ${updated.location}` : ''}`,
         entityUri: `sideline://calendar/event/${updated.id}`,
+        spaceId: scopeType === 'space' ? scopeId : null,
         category: 'event.updated',
       });
-
       return updated;
     },
 
     async cancelEvent(eventId, reason) {
       assertCanWriteEvents(permCtx);
-      const cancelled = await repo.updateEvent(eventId, ctx.scopeType, ctx.scopeId, {
+      const cancelled = await repo.updateEvent(eventId, scopeType, scopeId, {
         status: 'CANCELLED',
       });
-      if (!cancelled) {
-        throw new Error('Termin wurde im aktuellen Scope nicht gefunden.');
-      }
-
-      ctx.metrics.increment('calendar.event.cancelled', {
-        scopeType: ctx.scopeType,
-      });
-
-      await ctx.notifications.send({
-        scopeType: ctx.scopeType,
-        scopeId: ctx.scopeId,
+      if (!cancelled) throw new Error('Termin wurde im aktuellen Scope nicht gefunden.');
+      await ctx.metrics?.increment('calendar.event.cancelled', 1);
+      await ctx.notifications?.send({
         title: `Termin abgesagt: ${cancelled.title}`,
         body: reason?.trim()
           ? `${formatDateTimeDe(cancelled.startsAt)} · Grund: ${reason.trim()}`
           : `${formatDateTimeDe(cancelled.startsAt)} wurde abgesagt.`,
         entityUri: `sideline://calendar/event/${cancelled.id}`,
+        spaceId: scopeType === 'space' ? scopeId : null,
         category: 'event.cancelled',
       });
-
       return cancelled;
     },
 
     async deleteEvent(eventId) {
       assertCanWriteEvents(permCtx);
-      const deleted = await repo.deleteEvent(eventId, ctx.scopeType, ctx.scopeId);
-      if (!deleted) {
-        throw new Error('Termin konnte nicht gelöscht werden.');
-      }
-      ctx.metrics.increment('calendar.event.deleted', { scopeType: ctx.scopeType });
+      const deleted = await repo.deleteEvent(eventId, scopeType, scopeId);
+      if (!deleted) throw new Error('Termin konnte nicht gelöscht werden.');
+      await ctx.metrics?.increment('calendar.event.deleted', 1);
     },
 
     async exportEventIcs(eventId) {
       const event = await this.getEvent(eventId);
-      if (!event) {
-        throw new Error('Termin nicht gefunden.');
-      }
-      ctx.metrics.increment('calendar.ical.exported', { mode: 'single' });
-      const slug = event.title
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/gi, '-')
-        .replace(/^-|-$/g, '')
-        .slice(0, 48);
+      if (!event) throw new Error('Termin nicht gefunden.');
+      await ctx.metrics?.increment('calendar.ical.exported', 1);
       return {
-        filename: `${slug || event.id}.ics`,
+        filename: `${event.id}.ics`,
         content: serializeEventsToIcs([event], { calendarName: event.title }),
       };
     },
@@ -205,15 +190,12 @@ export function createCalendarBackend(ctx: CalendarBackendContext): CalendarBack
     async exportScopeIcs() {
       const events = await this.listEvents();
       const calName =
-        ctx.scopeType === 'user'
-          ? `SidelineOS – Mein Kalender (${ctx.currentUser.displayName})`
-          : `SidelineOS – ${ctx.currentSpace?.name ?? ctx.scopeId}`;
-      ctx.metrics.increment('calendar.ical.exported', {
-        mode: 'scope',
-        scopeType: ctx.scopeType,
-      });
+        scopeType === 'user'
+          ? 'SidelineOS – Mein Kalender'
+          : `SidelineOS – ${ctx.space?.name ?? scopeId}`;
+      await ctx.metrics?.increment('calendar.ical.exported', 1);
       return {
-        filename: `sidelineos-${ctx.scopeType}-${ctx.scopeId}.ics`,
+        filename: `sidelineos-${scopeType}-${scopeId}.ics`,
         content: serializeEventsToIcs(events, { calendarName: calName }),
       };
     },
@@ -222,7 +204,7 @@ export function createCalendarBackend(ctx: CalendarBackendContext): CalendarBack
       if (!canReadEvents(permCtx)) {
         throw new CalendarPermissionError(403, 'FORBIDDEN', 'Kein Zugriff auf iCal-Feeds.');
       }
-      return repo.listFeeds(ctx.scopeType, ctx.scopeId);
+      return repo.listFeeds(scopeType, scopeId);
     },
 
     async createFeed(label) {
@@ -231,42 +213,38 @@ export function createCalendarBackend(ctx: CalendarBackendContext): CalendarBack
       const feed = await repo.createFeed({
         id: createId('feed'),
         tokenHash,
-        ownerScopeType: ctx.scopeType,
-        ownerScopeId: ctx.scopeId,
-        createdBy: ctx.currentUser.userId,
+        ownerScopeType: scopeType,
+        ownerScopeId: scopeId,
+        createdBy: userUuid,
         label,
       });
-      ctx.metrics.increment('calendar.feed.created', { scopeType: ctx.scopeType });
+      await ctx.metrics?.increment('calendar.feed.created', 1);
       return {
         feed: { ...feed, tokenPreview },
         rawToken,
-        feedUrl: ctx.publicLinks.buildIcalFeedUrl(rawToken),
+        publicPath: `/api/v3/public/plugins/calendar/ical/${rawToken}.ics`,
       };
     },
 
     async revokeFeed(feedId) {
       assertCanManageFeeds(permCtx);
-      const revoked = await repo.revokeFeed(feedId, ctx.scopeType, ctx.scopeId);
-      if (!revoked) {
-        throw new Error('iCal-Feed wurde nicht gefunden.');
-      }
-      ctx.metrics.increment('calendar.feed.revoked', { scopeType: ctx.scopeType });
+      const revoked = await repo.revokeFeed(feedId, scopeType, scopeId);
+      if (!revoked) throw new Error('iCal-Feed wurde nicht gefunden.');
+      await ctx.metrics?.increment('calendar.feed.revoked', 1);
     },
 
     async resolvePublicFeedIcs(rawToken) {
       const tokenHash = await hashFeedToken(rawToken);
       const feed = await repo.findActiveFeedByTokenHash(tokenHash);
       if (!feed) return null;
-
       const events =
         feed.ownerScopeType === 'space'
           ? await repo.listSpaceEvents(feed.ownerScopeId)
           : await repo.listUserAggregatedEvents(
               feed.ownerScopeId,
-              ctx.memberSpaces.map((s) => s.spaceId),
+              memberSpaces.map((s) => s.spaceId),
             );
-
-      ctx.metrics.increment('calendar.feed.polled', { scopeType: feed.ownerScopeType });
+      await ctx.metrics?.increment('calendar.feed.polled', 1);
       return {
         filename: `${feed.id}.ics`,
         content: serializeEventsToIcs(events, { calendarName: feed.label }),
@@ -276,44 +254,46 @@ export function createCalendarBackend(ctx: CalendarBackendContext): CalendarBack
 }
 
 /**
- * Globaler Core-Such-Hook (`⌘K`, 800 ms Timeout, max. 10 Treffer) gemäß Abschnitt 1 & 6.
+ * Globaler Core-Such-Hook (`⌘K`, 800 ms Timeout, max. 10 Treffer).
  */
 export async function searchEntities(
   query: string,
-  ctx: CalendarBackendContext,
-): Promise<SearchEntityResult[]> {
+  ctx: PluginBackendKontext,
+): Promise<readonly PluginSearchResultItem[]> {
   const cleaned = query.trim();
   if (!cleaned) return [];
 
   const repo = new CalendarRepository(ctx.db);
-  const grantedEventIds = await ctx.grants.listAccessibleForCurrentUser('event');
+  const userUuid = ctx.user?.uuid ?? ctx.user?.userId ?? '';
+  const memberSpaces = ctx.memberSpaces ?? [];
+  const grants = ctx.grants
+    ? await ctx.grants.listAccessibleForCurrentUser('event')
+    : [];
+
   const matches = await repo.searchEvents(
     cleaned,
     {
-      userId: ctx.currentUser.userId,
-      memberSpaceIds: ctx.memberSpaces.map((s) => s.spaceId),
-      grantedEventIds,
+      userId: userUuid,
+      memberSpaceIds: memberSpaces.map((s) => s.spaceId),
+      grantedEventIds: grants.map((g) => g.resourceId),
     },
     10,
   );
 
-  ctx.metrics.increment('calendar.search.executed', {
-    hitCount: matches.length,
-  });
+  await ctx.metrics?.increment('calendar.search.executed', 1);
 
-  const spaceById = new Map(ctx.memberSpaces.map((s) => [s.spaceId, s]));
+  const spaceById = new Map(memberSpaces.map((s) => [s.spaceId, s]));
 
   return matches.map((ev) => {
     const space = ev.ownerScopeType === 'space' ? spaceById.get(ev.ownerScopeId) : null;
     return {
+      id: ev.id,
       entityType: 'event',
-      entityUri: `sideline://calendar/event/${ev.id}`,
       title: ev.title,
       subtitle: `${formatDateTimeDe(ev.startsAt)}${ev.location ? ` · ${ev.location}` : ''}`,
+      uri: `sideline://calendar/event/${ev.id}`,
       spaceId: space?.spaceId ?? null,
-      spaceName: space?.name ?? 'Persönlich',
-      accentColor: space?.accentColor ?? '#475569',
-      startsAt: ev.startsAt,
+      badge: space?.name ?? 'Persönlich',
     };
   });
 }
