@@ -1,61 +1,131 @@
-name: Sync Docs-as-Code
+name: Dokumentation synchronisieren
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
       - 'docs/**'
       - 'README.md'
       - 'plugin.json'
+      - 'package.json'
+      - '.github/workflows/sync-docs.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
+  TARGET_REPO: moritztw/SidelineOS
+  TARGET_BRANCH: main
   DOC_SLUG: calendar
 
 jobs:
-  validate-and-sync-docs:
+  sync-docs:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Quell-Repository auschecken
         uses: actions/checkout@v4
+        with:
+          path: source
 
-      - name: Validate Docs-as-Code structure & frontmatter
+      - name: Node.js 22 einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Docs-as-Code-Struktur & Frontmatter prüfen
         run: |
-          node -e "
-            const fs = require('fs');
+          node -e '
+            const fs = require("fs");
             const required = [
-              { file: 'docs/01-ueberblick.md', section: 'ueberblick' },
-              { file: 'docs/02-nutzer-dokumentation.md', section: 'nutzer' },
-              { file: 'docs/03-administration.md', section: 'administration' },
-              { file: 'docs/04-entwicklung.md', section: 'entwicklung' },
+              { file: "source/docs/01-ueberblick.md", section: "ueberblick" },
+              { file: "source/docs/02-nutzer-dokumentation.md", section: "nutzer" },
+              { file: "source/docs/03-administration.md", section: "administration" },
+              { file: "source/docs/04-entwicklung.md", section: "entwicklung" },
             ];
-            if (!fs.existsSync('docs/assets/sidelineos-logo.svg')) {
-              throw new Error('Missing docs/assets/sidelineos-logo.svg');
+            if (!fs.existsSync("source/docs/assets/sidelineos-logo.svg")) {
+              throw new Error("Missing source/docs/assets/sidelineos-logo.svg");
             }
             for (const { file, section } of required) {
-              const content = fs.readFileSync(file, 'utf8');
-              if (!content.startsWith('---')) {
-                throw new Error('Missing YAML frontmatter in ' + file);
+              const content = fs.readFileSync(file, "utf8");
+              if (!content.startsWith("---")) {
+                throw new Error("Missing YAML frontmatter in " + file);
               }
-              for (const key of ['title:', 'description:', 'section: ' + section, 'order:', 'pluginId: \"calendar\"', 'category: \"organisation\"', 'audience:']) {
+              for (const key of ["title:", "description:", "section: " + section, "order:", "pluginId: \"calendar\"", "category: \"organisation\"", "audience:"]) {
                 if (!content.includes(key)) {
-                  throw new Error('Missing frontmatter field ' + key + ' in ' + file);
+                  throw new Error("Missing frontmatter field " + key + " in " + file);
                 }
               }
             }
-            console.log('All 4 Docs-as-Code sections validated for DOC_SLUG=' + process.env.DOC_SLUG);
-          "
+            console.log("All 4 Docs-as-Code sections validated for DOC_SLUG=" + process.env.DOC_SLUG);
+          '
 
-      - name: Notify SidelineOS Docs Hub (if configured)
-        env:
-          DOCS_SYNC_TOKEN: ${{ secrets.DOCS_SYNC_TOKEN }}
+      - name: Export-Verzeichnis & meta.json erzeugen
         run: |
-          if [ -z "${DOCS_SYNC_TOKEN}" ]; then
-            echo "DOCS_SYNC_TOKEN is not configured; skipping Docs Hub dispatch."
+          mkdir -p staging/docs
+          if [ -f source/README.md ]; then
+            cp source/README.md staging/README.md
+          fi
+          if [ -d source/docs ]; then
+            rsync -a --exclude='handshakes/' --exclude='aistudio-handshakes/' source/docs/ staging/docs/
+          fi
+          node -e '
+            const fs = require("fs");
+            const slug = process.env.DOC_SLUG || "calendar";
+            const repo = process.env.GITHUB_REPOSITORY || "";
+            let meta = {
+              slug,
+              pluginId: slug,
+              name: slug,
+              description: "",
+              version: "0.0.0",
+              sdkVersion: "3.0",
+              catalogCategory: "organisation",
+              navigationSection: null,
+              repository: repo,
+              syncedAt: new Date().toISOString()
+            };
+            if (fs.existsSync("source/plugin.json")) {
+              const plugin = JSON.parse(fs.readFileSync("source/plugin.json", "utf8"));
+              meta.pluginId = plugin.id || slug;
+              meta.name = plugin.name || meta.name;
+              meta.description = plugin.kurzbeschreibung || plugin.description || "";
+              meta.version = plugin.version || meta.version;
+              meta.sdkVersion = plugin.sdkVersion || meta.sdkVersion;
+              meta.catalogCategory = plugin.catalogCategory || meta.catalogCategory;
+              meta.navigationSection = plugin.navigation?.section || null;
+            } else if (fs.existsSync("source/package.json")) {
+              const pkg = JSON.parse(fs.readFileSync("source/package.json", "utf8"));
+              meta.name = pkg.name || meta.name;
+              meta.description = pkg.description || "";
+              meta.version = pkg.version || meta.version;
+            }
+            fs.writeFileSync("staging/meta.json", JSON.stringify(meta, null, 2) + "\n", "utf8");
+          '
+
+      - name: Ziel-Repository (moritztw/SidelineOS) auschecken
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.TARGET_REPO }}
+          ref: ${{ env.TARGET_BRANCH }}
+          token: ${{ secrets.DOCS_SYNC_TOKEN }}
+          path: target
+
+      - name: Dokumentation verlustfrei und ohne Geisterseiten spiegeln
+        run: |
+          mkdir -p "target/content/${DOC_SLUG}"
+          rsync -a --delete staging/ "target/content/${DOC_SLUG}/"
+
+      - name: Änderungen committen und pushen (falls vorhanden)
+        working-directory: target
+        run: |
+          git config user.name "sidelineos-docs-bot"
+          git config user.email "docs-bot@sidelineos.local"
+          git add "content/${DOC_SLUG}"
+          if git diff --staged --quiet; then
+            echo "Keine Dokumentations-Änderungen erkannt – kein Commit nötig."
             exit 0
           fi
-          curl -fsSL -X POST \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer ${DOCS_SYNC_TOKEN}" \
-            https://api.github.com/repos/moritztw/sidelineos/dispatches \
-            -d "{\"event_type\":\"sync-plugin-docs\",\"client_payload\":{\"slug\":\"${DOC_SLUG}\",\"repository\":\"${GITHUB_REPOSITORY}\",\"ref\":\"${GITHUB_SHA}\"}}"
+          git commit -m "docs(${DOC_SLUG}): Synchronisiere Dokumentation aus ${GITHUB_REPOSITORY}@${GITHUB_SHA::7}"
+          git push origin "${TARGET_BRANCH}"
