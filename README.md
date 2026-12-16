@@ -5,7 +5,7 @@ Implementiert vollständig den Architektur- & Schnittstellenvertrag aus [`docs/h
 
 ## Kernfunktionen
 
-- **Manifest-Vertrag (`src/plugin/manifest.ts`)**: `id: 'calendar'`, `sdkVersion: '3.0'`, `minCoreVersion: '0.3.0'`, `catalogCategory: 'organisation'`, `scopes: ['user', 'space']`, `entityRoutes: [{ entityType: 'event', routeTemplate: 'event/:id' }]` und Home-Widget `upcoming-events`.
+- **Manifest-Vertrag (`plugin.json` & `src/plugin/manifest.ts`)**: `id: 'calendar'`, `sdkVersion: '3.0'`, `minCoreVersion: '0.3.0'`, `catalogCategory: 'organisation'`, `scopes: ['user', 'space']`, `entityRoutes: [{ entityType: 'event', routeTemplate: 'event/:id' }]` und Home-Widget `upcoming-events`.
 - **Eigenes DB-Schema (`migrations/001_init_plugin_calendar.sql`)**: `plugin_calendar.events` (inkl. RFC 5545 `rrule`, `timezone`, `status`, Scope- & Volltext-Indizes) sowie `plugin_calendar.ical_feeds` mit SHA-256 gehashten Feed-Tokens. Keine Cross-Schema-JOINs gegen `core.*`.
 - **Aggregierter „Mein Kalender“ (`/me/calendar`)**: Kombiniert persönliche Termine (`user`-Scope), alle aktiven Spaces aus `ctx.memberSpaces` (mit Farbcodierung & Filter-Checkboxen) sowie über `ctx.grants` freigegebene Termine in einer einzigen mandantensicheren SQL-Abfrage.
 - **Space-Kalender (`/spaces/:spaceId/calendar`)**: Übersichts-/Agenda-, Wochen- und Monatsansicht, Termin-CRUD für `SPACE_ADMIN` und `STAFF`, RFC 5545 `.ics`-Export & widerrufbare Abo-Feeds.

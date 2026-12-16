@@ -6,7 +6,9 @@
 - `@sidelineos/plugin-sdk` `3.0`
 - PostgreSQL 15+ mit aktiviertem Plugin-Schema-Recht (`db:plugin-schema`)
 
-## Plugin-Manifest (`src/plugin/manifest.ts`)
+## Plugin-Manifest (`plugin.json` / `src/plugin/manifest.ts`)
+
+Die Root-Datei `/plugin.json` dient als Single Source of Truth für den SidelineOS-Core-Installer (`[manifest-validate]`) und wird typisiert über `src/plugin/manifest.ts` re-exportiert:
 
 - **ID**: `calendar`
 - **Katalog-Kategorie**: `organisation`

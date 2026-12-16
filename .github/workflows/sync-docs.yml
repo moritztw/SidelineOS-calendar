@@ -7,12 +7,14 @@ on:
     paths:
       - 'docs/**'
       - 'README.md'
+      - 'plugin.json'
       - 'src/plugin/manifest.ts'
       - 'migrations/**'
   pull_request:
     paths:
       - 'docs/**'
       - 'README.md'
+      - 'plugin.json'
       - 'src/plugin/manifest.ts'
   workflow_dispatch:
 
@@ -27,10 +29,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify required 4-section docs-as-code files exist
+      - name: Verify required 4-section docs-as-code files and plugin.json exist
         run: |
           set -euo pipefail
           REQUIRED_FILES=(
+            "plugin.json"
             "README.md"
             "docs/01-overview.md"
             "docs/02-setup-and-database.md"
@@ -46,7 +49,8 @@ jobs:
               exit 1
             fi
           done
-          echo "All 4-section Docs-as-Code files verified."
+          node -e "const m = JSON.parse(require('fs').readFileSync('plugin.json', 'utf8')); if (m.id !== 'calendar' || m.sdkVersion !== '3.0') process.exit(1);"
+          echo "All 4-section Docs-as-Code files and plugin.json verified."
 
       - name: Dispatch sync event to SidelineOS Docs Hub (main branch only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.DOCS_HUB_DISPATCH_TOKEN != ''

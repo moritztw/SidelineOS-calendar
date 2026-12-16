@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/plugin/index.ts",
+    "./plugin.json": "./plugin.json",
     "./manifest": "./src/plugin/manifest.ts",
     "./backend": "./src/plugin/backend/handlers.ts"
   },

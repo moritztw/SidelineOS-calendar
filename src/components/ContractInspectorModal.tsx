@@ -59,9 +59,10 @@ const REPO_TREE_PREVIEW = `SidelineOS-calendar/
 │       └── calendar-entity-slots-handshake.md
 ├── migrations/
 │   └── 001_init_plugin_calendar.sql
+├── plugin.json                    # Root-Manifest für SidelineOS-Core Installer (SDK v3.0)
 ├── src/plugin/
 │   ├── index.ts                   # Offizieller Plugin-Entrypoint
-│   ├── manifest.ts                # PluginManifest (SDK v3.0 / Core 0.3.0)
+│   ├── manifest.ts                # Typisierter Re-Export von plugin.json
 │   ├── sdk-types.ts               # @sidelineos/plugin-sdk v3.0 Verträge
 │   ├── backend/
 │   │   ├── handlers.ts            # CRUD, searchEntities, Metrics, Notifications
@@ -135,7 +136,7 @@ export function ContractInspectorModal({
           <div className="flex items-center gap-1">
             {(
               [
-                { id: 'manifest', label: 'manifest.ts' },
+                { id: 'manifest', label: 'plugin.json' },
                 { id: 'sql', label: '001_init_plugin_calendar.sql' },
                 { id: 'repo', label: 'GitHub-Struktur' },
               ] as const
