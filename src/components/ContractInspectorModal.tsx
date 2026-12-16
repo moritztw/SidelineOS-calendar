@@ -51,7 +51,6 @@ const REPO_TREE_PREVIEW = `SidelineOS-calendar/
 ├── plugin.json                    # Root-Manifest für SidelineOS-Core Installer (SDK v3.0)
 ├── package.json
 ├── .github/workflows/
-│   ├── ci.yml                     # TypeScript, Build, CSS-Isolation & 6 Externals Prüfung
 │   ├── release.yml                # USTAR .tar.gz Release-Paketierer (<= 50 MiB)
 │   └── sync-docs.yml              # 4-Sektionen Docs-as-Code Sync (DOC_SLUG: calendar)
 ├── dist/                          # Erzeugt via npm run build

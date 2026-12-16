@@ -258,6 +258,7 @@ export interface NotificationSendInput {
   recipientUserUuids?: string[];
   title?: string;
   titel?: string;
+  message?: string;
   body?: string;
   nachricht?: string;
   linkUri?: string;

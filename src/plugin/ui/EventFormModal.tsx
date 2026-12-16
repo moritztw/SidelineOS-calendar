@@ -316,8 +316,7 @@ export function EventFormModal({
                     max={52}
                     value={count}
                     onChange={(e) => setCount(Math.max(2, Number(e.target.value) || 2))}
-                    className="sl-input py-1 text-xs tabular-nums"
-                    style={{ width: '5rem' }}
+                    className="sl-input sl-p-calendar-number-input tabular-nums"
                   />
                 </div>
               )}

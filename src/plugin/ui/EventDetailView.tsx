@@ -279,8 +279,7 @@ export function EventDetailView({
                   <select
                     value={selectedShareSpace}
                     onChange={(e) => setSelectedShareSpace(e.target.value)}
-                    className="sl-input py-1 text-xs"
-                    style={{ width: 'auto' }}
+                    className="sl-input sl-p-calendar-select-auto"
                   >
                     <option value="">Für Bereich freigeben…</option>
                     {shareableTargetSpaces.map((s) => (

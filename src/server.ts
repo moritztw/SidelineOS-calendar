@@ -204,6 +204,55 @@ function formatDateTimeDe(iso: string): string {
   }).format(new Date(iso));
 }
 
+async function emitMetricSafe(
+  ctx: PluginBackendKontext,
+  key: string,
+  amount = 1,
+): Promise<void> {
+  try {
+    await ctx.metrics?.increment(key, amount);
+  } catch {
+    // Metrik-Fehler dürfen niemals Fachaktionen blockieren
+  }
+}
+
+async function sendCalendarNotificationSafe(
+  ctx: PluginBackendKontext,
+  input: {
+    title: string;
+    text: string;
+    eventId: string;
+    scopeType: ScopeTyp;
+    scopeId: string;
+    userUuid: string;
+    category: string;
+  },
+): Promise<void> {
+  if (!ctx.notifications?.send) return;
+  const safeTitle = input.title.trim().slice(0, 200) || 'Kalender-Benachrichtigung';
+  const safeMessage =
+    input.text.trim().slice(0, 3900) || safeTitle;
+  const uri = `sideline://calendar/event/${input.eventId}`;
+  try {
+    await ctx.notifications.send({
+      title: safeTitle,
+      titel: safeTitle,
+      message: safeMessage,
+      body: safeMessage,
+      nachricht: safeMessage,
+      entityUri: uri,
+      linkUri: uri,
+      spaceId: input.scopeType === 'space' ? input.scopeId : null,
+      ...(input.scopeType === 'user' && input.userUuid
+        ? { recipientUserIds: [input.userUuid] }
+        : {}),
+      category: input.category,
+    });
+  } catch {
+    // Benachrichtigungsfehler dürfen das Speichern/Ändern eines Termins niemals verhindern
+  }
+}
+
 function handleError(err: unknown): PluginHttpResponse {
   if (err instanceof CalendarPermissionError) {
     return jsonResponse(err.statusCode, {
@@ -300,15 +349,14 @@ const calendarBackendPlugin = definiereBackendPlugin({
           userUuid,
         );
 
-        await ctx.metrics?.increment('calendar.event.created', 1);
-        await ctx.notifications?.send({
+        await emitMetricSafe(ctx, 'calendar.event.created', 1);
+        await sendCalendarNotificationSafe(ctx, {
           title: `Neuer Termin: ${created.title}`,
-          titel: `Neuer Termin: ${created.title}`,
-          body: `${formatDateTimeDe(created.startsAt)}${created.location ? ` · ${created.location}` : ''}`,
-          nachricht: `${formatDateTimeDe(created.startsAt)}${created.location ? ` · ${created.location}` : ''}`,
-          entityUri: `sideline://calendar/event/${created.id}`,
-          linkUri: `sideline://calendar/event/${created.id}`,
-          spaceId: scopeType === 'space' ? scopeId : null,
+          text: `${formatDateTimeDe(created.startsAt)}${created.location ? ` · ${created.location}` : ''}`,
+          eventId: created.id,
+          scopeType,
+          scopeId,
+          userUuid,
           category: 'event.created',
         });
 
@@ -412,16 +460,16 @@ const calendarBackendPlugin = definiereBackendPlugin({
           if (!cancelled) {
             return jsonResponse(404, { fehler: 'Termin nicht gefunden.' });
           }
-          await ctx.metrics?.increment('calendar.event.cancelled', 1);
-          await ctx.notifications?.send({
+          await emitMetricSafe(ctx, 'calendar.event.cancelled', 1);
+          await sendCalendarNotificationSafe(ctx, {
             title: `Termin abgesagt: ${cancelled.title}`,
-            titel: `Termin abgesagt: ${cancelled.title}`,
-            body: reason
+            text: reason
               ? `${formatDateTimeDe(cancelled.startsAt)} · Grund: ${reason}`
               : `${formatDateTimeDe(cancelled.startsAt)} wurde abgesagt.`,
-            entityUri: `sideline://calendar/event/${cancelled.id}`,
-            linkUri: `sideline://calendar/event/${cancelled.id}`,
-            spaceId: scopeType === 'space' ? scopeId : null,
+            eventId: cancelled.id,
+            scopeType,
+            scopeId,
+            userUuid,
             category: 'event.cancelled',
           });
           return jsonResponse(200, { event: cancelled });
@@ -495,14 +543,14 @@ const calendarBackendPlugin = definiereBackendPlugin({
           if (!updated) {
             return jsonResponse(404, { fehler: 'Termin nicht gefunden.' });
           }
-          await ctx.metrics?.increment('calendar.event.updated', 1);
-          await ctx.notifications?.send({
+          await emitMetricSafe(ctx, 'calendar.event.updated', 1);
+          await sendCalendarNotificationSafe(ctx, {
             title: `Termin aktualisiert: ${updated.title}`,
-            titel: `Termin aktualisiert: ${updated.title}`,
-            body: `${formatDateTimeDe(updated.startsAt)}${updated.location ? ` · ${updated.location}` : ''}`,
-            entityUri: `sideline://calendar/event/${updated.id}`,
-            linkUri: `sideline://calendar/event/${updated.id}`,
-            spaceId: scopeType === 'space' ? scopeId : null,
+            text: `${formatDateTimeDe(updated.startsAt)}${updated.location ? ` · ${updated.location}` : ''}`,
+            eventId: updated.id,
+            scopeType,
+            scopeId,
+            userUuid,
             category: 'event.updated',
           });
           return jsonResponse(200, { event: updated });
