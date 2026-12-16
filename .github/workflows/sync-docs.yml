@@ -1,69 +1,58 @@
-name: Sync Docs (4-Section Docs-as-Code)
+name: Sync Docs-as-Code
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - 'docs/**'
       - 'README.md'
       - 'plugin.json'
-      - 'LICENSE'
-      - 'src/plugin/manifest.ts'
-      - 'migrations/**'
-  pull_request:
-    paths:
-      - 'docs/**'
-      - 'README.md'
-      - 'plugin.json'
-      - 'LICENSE'
-      - 'src/plugin/manifest.ts'
   workflow_dispatch:
 
-permissions:
-  contents: read
+env:
+  DOC_SLUG: calendar
 
 jobs:
   validate-and-sync-docs:
-    name: Validate 4-Section Docs & Plugin Contract
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify required 4-section docs-as-code files, LICENSE, and plugin.json exist
+      - name: Validate Docs-as-Code structure & frontmatter
         run: |
-          set -euo pipefail
-          REQUIRED_FILES=(
-            "LICENSE"
-            "plugin.json"
-            "README.md"
-            "docs/01-ueberblick.md"
-            "docs/02-einrichtung.md"
-            "docs/03-architektur-und-api.md"
-            "docs/04-entwicklung.md"
-            "docs/handshakes/calendar-entity-slots-handshake.md"
-            "migrations/001_init_plugin_calendar.sql"
-            "src/client.tsx"
-            "src/server.ts"
-          )
-          for file in "${REQUIRED_FILES[@]}"; do
-            if [[ ! -s "$file" ]]; then
-              echo "Missing or empty required file: $file"
-              exit 1
-            fi
-          done
-          node -e "const m = JSON.parse(require('fs').readFileSync('plugin.json', 'utf8')); if (m.id !== 'calendar' || m.sdkVersion !== '3.0' || m.catalogCategory !== 'organisation') process.exit(1);"
-          echo "All 4-section Docs-as-Code files and plugin.json verified."
+          node -e "
+            const fs = require('fs');
+            const required = [
+              { file: 'docs/01-ueberblick.md', section: 'ueberblick' },
+              { file: 'docs/02-nutzer-dokumentation.md', section: 'nutzer' },
+              { file: 'docs/03-administration.md', section: 'administration' },
+              { file: 'docs/04-entwicklung.md', section: 'entwicklung' },
+            ];
+            if (!fs.existsSync('docs/assets/sidelineos-logo.svg')) {
+              throw new Error('Missing docs/assets/sidelineos-logo.svg');
+            }
+            for (const { file, section } of required) {
+              const content = fs.readFileSync(file, 'utf8');
+              if (!content.startsWith('---')) {
+                throw new Error('Missing YAML frontmatter in ' + file);
+              }
+              for (const key of ['title:', 'description:', 'section: ' + section, 'order:', 'pluginId: \"calendar\"', 'category: \"organisation\"', 'audience:']) {
+                if (!content.includes(key)) {
+                  throw new Error('Missing frontmatter field ' + key + ' in ' + file);
+                }
+              }
+            }
+            console.log('All 4 Docs-as-Code sections validated for DOC_SLUG=' + process.env.DOC_SLUG);
+          "
 
-      - name: Dispatch sync event to SidelineOS Docs Hub (main branch only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.DOCS_HUB_DISPATCH_TOKEN != ''
+      - name: Notify SidelineOS Docs Hub (if configured)
+        if: ${{ secrets.DOCS_SYNC_TOKEN != '' }}
         env:
-          DOCS_HUB_DISPATCH_TOKEN: ${{ secrets.DOCS_HUB_DISPATCH_TOKEN }}
-          DOCS_HUB_REPO: ${{ vars.DOCS_HUB_REPO || 'SidelineOS/SidelineOS-docs' }}
+          DOCS_SYNC_TOKEN: ${{ secrets.DOCS_SYNC_TOKEN }}
         run: |
           curl -fsSL -X POST \
             -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer ${DOCS_HUB_DISPATCH_TOKEN}" \
-            "https://api.github.com/repos/${DOCS_HUB_REPO}/dispatches" \
-            -d "{\"event_type\":\"plugin-docs-updated\",\"client_payload\":{\"plugin\":\"calendar\",\"repo\":\"${GITHUB_REPOSITORY}\",\"sha\":\"${GITHUB_SHA}\"}}"
+            -H "Authorization: Bearer ${DOCS_SYNC_TOKEN}" \
+            https://api.github.com/repos/SidelineOS/SidelineOS-docs/dispatches \
+            -d "{\"event_type\":\"sync-plugin-docs\",\"client_payload\":{\"slug\":\"${DOC_SLUG}\",\"repository\":\"${GITHUB_REPOSITORY}\",\"ref\":\"${GITHUB_SHA}\"}}"

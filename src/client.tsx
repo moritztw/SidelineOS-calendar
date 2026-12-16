@@ -12,6 +12,7 @@ import {
   type PluginHomeWidgetProps,
   type PluginLaufzeitKontext,
   type ResourceGrantRecord,
+  type ScopeTyp,
 } from './plugin/sdk-types';
 import {
   canManageFeeds,
@@ -87,15 +88,18 @@ function mapResourceGrants(
 }
 
 export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
-  const scopeType = ctx.activeScope.type;
+  const scopeType: ScopeTyp = ctx.activeScope.type === 'space' ? 'space' : 'user';
+  const currentUserId =
+    ctx.user?.id ?? ctx.user?.uuid ?? ctx.user?.userId ?? ctx.activeScope.userId ?? 'me';
   const scopeId =
     scopeType === 'space'
       ? ctx.activeScope.spaceId ?? ctx.space?.id ?? ''
-      : ctx.user?.uuid ?? ctx.user?.userId ?? 'me';
+      : currentUserId;
   const scopeLabel =
-    scopeType === 'user' ? 'Mein Kalender' : ctx.space?.name ?? scopeId;
+    scopeType === 'user' ? 'Mein Kalender' : ctx.space?.name ?? 'Kalender';
 
-  const parsedInitial = parseActiveView(ctx.activeView ?? ctx.subPath);
+  const rawRoute = ctx.viewSubPath || ctx.activeView || ctx.subPath || '';
+  const parsedInitial = parseActiveView(rawRoute);
   const [localView, setLocalView] = useState<'agenda' | 'week' | 'month' | 'feeds' | 'detail'>(
     parsedInitial.mode,
   );
@@ -104,10 +108,10 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
   );
 
   useEffect(() => {
-    const next = parseActiveView(ctx.activeView ?? ctx.subPath);
+    const next = parseActiveView(ctx.viewSubPath || ctx.activeView || ctx.subPath || '');
     setLocalView(next.mode);
     if (next.eventId) setSelectedEventId(next.eventId);
-  }, [ctx.activeView, ctx.subPath]);
+  }, [ctx.viewSubPath, ctx.activeView, ctx.subPath]);
 
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [grantedEventIds, setGrantedEventIds] = useState<Set<string>>(new Set());
@@ -143,14 +147,14 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
     () => ({
       scopeType,
       scopeId,
-      currentUserId: ctx.user?.uuid ?? ctx.user?.userId ?? scopeId,
+      currentUserId,
       currentSpace: currentMemberSpace,
       effectiveRole: ctx.effectiveRole,
       spaceStatus: ctx.space?.status ?? currentMemberSpace?.status ?? null,
       isReadOnly: ctx.isReadOnly,
       lockInfo: ctx.lockInfo ?? null,
     }),
-    [scopeType, scopeId, ctx, currentMemberSpace],
+    [scopeType, scopeId, currentUserId, ctx, currentMemberSpace],
   );
 
   const canWrite = canWriteEvents(permCtx);
@@ -166,10 +170,10 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
   const writeBlockedReason = useMemo(() => {
     if (lifecycleBlock) return lifecycleBlock.message;
     if (ctx.isReadOnly) {
-      return 'Dieser Bereich befindet sich im reinen Lesemodus.';
+      return 'Dieser Bereich ist derzeit schreibgeschützt.';
     }
     if (!canWrite && scopeType === 'space' && ctx.effectiveRole) {
-      return `Lesemodus: Rolle „${ROLE_LABELS_DE[ctx.effectiveRole]}“ darf in diesem Space keine Termine anlegen oder bearbeiten.`;
+      return `Lesemodus: Die Rolle „${ROLE_LABELS_DE[ctx.effectiveRole]}“ darf in diesem Bereich keine Termine bearbeiten.`;
     }
     return null;
   }, [lifecycleBlock, ctx.isReadOnly, canWrite, scopeType, ctx.effectiveRole]);
@@ -184,7 +188,7 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
       ]);
       if (!eventsRes.ok) {
         const err = (await eventsRes.json().catch(() => ({}))) as { fehler?: string };
-        throw new Error(err.fehler ?? `Fehler beim Laden der Termine (${eventsRes.status})`);
+        throw new Error(err.fehler ?? `Termine konnten nicht geladen werden (${eventsRes.status}).`);
       }
       const eventsPayload = (await eventsRes.json()) as {
         events?: CalendarEvent[];
@@ -282,7 +286,7 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
         fehler?: string;
       };
       if (!res.ok || !data.event) {
-        throw new Error(data.fehler ?? `Speichern fehlgeschlagen (${res.status})`);
+        throw new Error(data.fehler ?? `Speichern fehlgeschlagen (${res.status}).`);
       }
       setFormModal({ open: false, editingEvent: null, error: null });
       await loadData();
@@ -350,7 +354,7 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
       fehler?: string;
     };
     if (!res.ok || !data.rawToken || !data.publicPath) {
-      throw new Error(data.fehler ?? 'Feed konnte nicht erstellt werden.');
+      throw new Error(data.fehler ?? 'Kalender-Abo konnte nicht erstellt werden.');
     }
     await loadData();
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -366,7 +370,7 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
     });
     if (res.ok) {
       await loadData();
-      setStatusNotice('iCal-Feed widerrufen.');
+      setStatusNotice('Kalender-Abo widerrufen.');
     }
   };
 
@@ -381,7 +385,7 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
       },
     );
     if (res.ok) {
-      setStatusNotice('Termin für Space freigegeben.');
+      setStatusNotice('Termin für ausgewählten Bereich freigegeben.');
       setSelectedEventId(selectedEvent.id);
     }
   };
@@ -400,113 +404,129 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
     );
     if (res.ok) {
       setEventGrants((prev) => prev.filter((g) => g.id !== grantId));
-      setStatusNotice('Space-Freigabe entfernt.');
+      setStatusNotice('Freigabe entfernt.');
     }
   };
 
   return (
-    <div className="sl-calendar-root space-y-6">
+    <div className="sl-p-calendar-root w-full space-y-6">
       {localView !== 'detail' && (
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
-              <span>{scopeType === 'user' ? 'Persönlicher Bereich' : 'Space-Kalender'}</span>
-              {ctx.effectiveRole && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{ROLE_LABELS_DE[ctx.effectiveRole]}</span>
-                </>
-              )}
-              {ctx.space?.status && ctx.space.status !== 'ACTIVE' && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{LIFECYCLE_LABELS_DE[ctx.space.status]}</span>
-                </>
-              )}
+        <div className="space-y-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h1 className="font-display text-2xl font-semibold tracking-tight text-sl-heading">
+                {scopeLabel}
+              </h1>
+              <p className="mt-1 text-sm text-sl-muted">
+                {scopeType === 'user'
+                  ? `Alle persönlichen Termine sowie Termine aus ${ctx.memberSpaces.length} Bereichen.`
+                  : [
+                      ctx.effectiveRole ? ROLE_LABELS_DE[ctx.effectiveRole] : null,
+                      ctx.space?.status && ctx.space.status !== 'ACTIVE'
+                        ? LIFECYCLE_LABELS_DE[ctx.space.status]
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || 'Trainings, Spiele und gemeinsame Termine.'}
+              </p>
             </div>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-              {scopeLabel}
-            </h1>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-lg bg-slate-200/70 p-1">
-              {(
-                [
-                  { id: 'agenda', label: 'Übersicht' },
-                  { id: 'week', label: 'Woche' },
-                  { id: 'month', label: 'Monat' },
-                  { id: 'feeds', label: 'iCal-Feeds' },
-                ] as const
-              ).map((tab) => (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 rounded-lg bg-sl-surface-2 p-1">
+                {(
+                  [
+                    { id: 'agenda', label: 'Übersicht' },
+                    { id: 'week', label: 'Woche' },
+                    { id: 'month', label: 'Monat' },
+                    { id: 'feeds', label: 'iCal-Feeds' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => navigateView(tab.id)}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      localView === tab.id
+                        ? 'bg-sl-surface text-sl-heading shadow-xs'
+                        : 'text-sl-muted hover:text-sl-heading'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  void triggerDownloadFromEndpoint(
+                    '/export.ics',
+                    `sidelineos-${scopeType}-${scopeId}.ics`,
+                  )
+                }
+                className="sl-btn-secondary"
+              >
+                <Download className="h-3.5 w-3.5" />
+                .ics
+              </button>
+
+              {!ctx.isReadOnly && (
                 <button
-                  key={tab.id}
                   type="button"
-                  onClick={() => navigateView(tab.id)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    localView === tab.id
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                  disabled={!canWrite}
+                  onClick={() =>
+                    setFormModal({ open: true, editingEvent: null, error: null })
+                  }
+                  title={writeBlockedReason ?? 'Neuen Termin anlegen'}
+                  className="sl-btn-primary"
                 >
-                  {tab.label}
+                  <Plus className="h-3.5 w-3.5" />
+                  Neuer Termin
                 </button>
-              ))}
+              )}
             </div>
-
-            <button
-              type="button"
-              onClick={() =>
-                void triggerDownloadFromEndpoint(
-                  '/export.ics',
-                  `sidelineos-${scopeType}-${scopeId}.ics`,
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Download className="h-3.5 w-3.5" />
-              .ics
-            </button>
-
-            <button
-              type="button"
-              disabled={!canWrite}
-              onClick={() =>
-                setFormModal({ open: true, editingEvent: null, error: null })
-              }
-              title={writeBlockedReason ?? 'Neuen Termin anlegen'}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-300 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Neuer Termin
-            </button>
           </div>
+          <hr className="border-sl-border" />
         </div>
       )}
 
       {writeBlockedReason && localView !== 'detail' && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+        <div className="rounded-lg border border-sl-border bg-sl-surface-2 px-4 py-2.5 text-xs text-sl-text">
           {writeBlockedReason}
         </div>
       )}
 
       {errorMessage && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800">
+        <div
+          className="rounded-lg border px-4 py-2.5 text-xs"
+          style={{
+            borderColor: 'var(--sl-danger, #dc2626)',
+            backgroundColor: 'var(--sl-danger-soft, #fef2f2)',
+            color: 'var(--sl-danger, #b91c1c)',
+          }}
+        >
           {errorMessage}
         </div>
       )}
 
       {statusNotice && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900">
+        <div
+          className="rounded-lg border px-4 py-2.5 text-xs"
+          style={{
+            borderColor: 'var(--sl-success, #16a34a)',
+            backgroundColor: 'var(--sl-success-soft, #f0fdf4)',
+            color: 'var(--sl-success, #15803d)',
+          }}
+        >
           {statusNotice}
         </div>
       )}
 
       {loading ? (
-        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
-          <div className="h-4 w-48 animate-pulse rounded bg-slate-100" />
-          <div className="h-12 w-full animate-pulse rounded bg-slate-100" />
-          <div className="h-12 w-full animate-pulse rounded bg-slate-100" />
+        <div className="sl-panel space-y-3 p-5">
+          <div className="h-4 w-48 animate-pulse rounded bg-sl-surface-2" />
+          <div className="h-12 w-full animate-pulse rounded bg-sl-surface-2" />
+          <div className="h-12 w-full animate-pulse rounded bg-sl-surface-2" />
         </div>
       ) : (
         <>
@@ -518,7 +538,7 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
               memberSpaces={ctx.memberSpaces}
               enabledSpaceFilterIds={enabledSpaceFilters}
               onToggleSpaceFilter={handleToggleSpaceFilter}
-              canWrite={canWrite}
+              canWrite={canWrite && !ctx.isReadOnly}
               onOpenEvent={handleOpenEvent}
               onExportEventIcs={(ev) =>
                 void triggerDownloadFromEndpoint(
@@ -542,7 +562,7 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
               enabledSpaceFilterIds={enabledSpaceFilters}
               onOpenEvent={handleOpenEvent}
               onQuickCreateForDate={
-                canWrite
+                canWrite && !ctx.isReadOnly
                   ? (dateIso) =>
                       setFormModal({
                         open: true,
@@ -560,8 +580,8 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
               scopeType={scopeType}
               scopeLabel={scopeLabel}
               feeds={feeds}
-              canManageFeeds={canManage}
-              manageBlockedReason={canManage ? null : writeBlockedReason}
+              canManageFeeds={canManage && !ctx.isReadOnly}
+              manageBlockedReason={canManage && !ctx.isReadOnly ? null : writeBlockedReason}
               onCreateFeed={handleCreateFeed}
               onRevokeFeed={(id) => void handleRevokeFeed(id)}
               onExportScopeIcs={() =>
@@ -578,8 +598,8 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
               event={selectedEvent}
               memberSpaces={ctx.memberSpaces}
               grants={eventGrants}
-              canWrite={canWrite}
-              writeBlockedReason={canWrite ? null : writeBlockedReason}
+              canWrite={canWrite && !ctx.isReadOnly}
+              writeBlockedReason={canWrite && !ctx.isReadOnly ? null : writeBlockedReason}
               renderEntitySlots={(params) =>
                 ctx.renderEntitySlots ? ctx.renderEntitySlots(params) : null
               }
@@ -639,14 +659,15 @@ export function HomeWidget({ ctx }: PluginHomeWidgetProps) {
     };
   }, [ctx]);
 
+  const scopeType: ScopeTyp = ctx.activeScope.type === 'space' ? 'space' : 'user';
   const scopeLabel =
-    ctx.activeScope.type === 'user'
+    scopeType === 'user'
       ? 'Mein Kalender'
-      : ctx.space?.name ?? ctx.activeScope.spaceId ?? 'Space';
+      : ctx.space?.name ?? 'Kalender';
 
   return (
     <UpcomingEventsWidget
-      scopeType={ctx.activeScope.type}
+      scopeType={scopeType}
       scopeLabel={scopeLabel}
       events={events}
       memberSpaces={ctx.memberSpaces}
@@ -662,11 +683,12 @@ export function HomeWidget({ ctx }: PluginHomeWidgetProps) {
   );
 }
 
-const calendarFrontendPlugin = definierePlugin({
+export const plugin = definierePlugin({
   manifest,
   HauptAnsicht,
   HomeWidget,
 });
 
+export const frontendPlugin = plugin;
 export { manifest };
-export default calendarFrontendPlugin;
+export default plugin;

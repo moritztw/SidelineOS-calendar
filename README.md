@@ -1,30 +1,51 @@
-# SidelineOS-calendar
+<p align="left">
+  <img src="./docs/assets/sidelineos-logo.svg" alt="SidelineOS Kalender" height="44" />
+</p>
 
-Offizielles Fach-Plugin **Kalender** für **SidelineOS Core v0.3.0** (`@sidelineos/plugin-sdk` v3.0, Lizenz: GNU AGPLv3).  
-Implementiert vollständig den Architektur- & Schnittstellenvertrag aus [`docs/handshakes/calendar-entity-slots-handshake.md`](docs/handshakes/calendar-entity-slots-handshake.md).
+# SidelineOS Kalender (`@sidelineos/plugin-calendar`)
 
-## Kernfunktionen
+Offizielles Kalender-Plugin für **SidelineOS Core v0.3.0** (`@sidelineos/plugin-sdk` v3.0) mit persönlicher Bereichs-Aggregation, Monats-/Wochen-/Agenda-Ansicht, RFC-5545-Serienterminen, iCal-Abos und Entity-Slots.
 
-- **Manifest-Vertrag (`plugin.json` & `src/plugin/manifest.ts`)**: `id: 'calendar'`, `sdkVersion: '3.0'`, `minCoreVersion: '0.3.0'`, `catalogCategory: 'organisation'`, `navigation.section: 'organisation'`, `scopes: ['user', 'space']`, `entityRoutes: [{ entityType: 'event', routeTemplate: 'event/:id' }]` und Home-Widget `upcoming-events`.
-- **Release-Artefakte (`npm run build`)**: Erzeugt deterministisch `dist/client.js` (ESM, `react`/`react-dom` external), `dist/client.css` und `dist/server.mjs` (Node-ESM mit eingebetteten SQL-Migrationen, `handleRequest`, `handlePublicRequest` und `searchEntities`) sowie die lokale Vorschau.
-- **Eigenes DB-Schema (`migrations/001_init_plugin_calendar.sql`)**: `plugin_calendar.events` (inkl. RFC 5545 `rrule`, `timezone`, `status`, Scope- & Volltext-Indizes) sowie `plugin_calendar.ical_feeds` mit SHA-256 gehashten Feed-Tokens. Keine Cross-Schema-JOINs gegen `core.*`.
-- **Aggregierter „Mein Kalender“ (`/api/v3/plugins/calendar/me/*`)**: Kombiniert persönliche Termine (`user`-Scope), alle aktiven Spaces aus `ctx.memberSpaces` (mit Farbcodierung & Filter-Checkboxen) sowie über `ctx.grants` freigegebene Termine in einer einzigen mandantensicheren SQL-Abfrage.
-- **Space-Kalender (`/api/v3/plugins/calendar/spaces/:spaceId/*`)**: Übersichts-/Agenda-, Wochen- und Monatsansicht, Termin-CRUD für `SPACE_ADMIN` und `STAFF`, RFC 5545 `.ics`-Export & widerrufbare Abo-Feeds (`/api/v3/public/plugins/calendar/ical/:token.ics`).
-- **Event-Detail-Hostseite**: Bettet `ctx.renderEntitySlots({ entityType: 'event', entityUri: 'sideline://calendar/event/<id>', entityMeta })` ein, damit `attendance`, `timetable`, `video`, `tendency` und `stats` lose gekoppelt andocken.
-- **Globale Core-Suche (`searchEntities`)**: Indexierte Suche (max. 10 Treffer, `< 800 ms` Budget) mit direkter `sideline://calendar/event/<id>` URI-Auflösung.
+## Zielgruppen
 
-## Lokale Entwicklung & Build
+- **Mitglieder & Trainer:** Zentrale Übersicht über Trainings, Spiele, Sitzungen und persönliche Termine inkl. Kalender-Abo für Apple/Google/Outlook.
+- **Administratoren:** Isoliertes PostgreSQL-Schema (`plugin_calendar`), strikte Rollen- und Read-Only-Prüfungen, k-anonyme Nutzungsmetriken (`k >= 5`).
+- **Plugin-Entwickler:** Offene Entity-Slots für Anwesenheit, Trainingspläne, Aufgaben und weitere Sport-/Vereinsmodule.
+
+## SDK-Schnittstellen (Eingehend & Ausgehend)
+
+| Richtung | Schnittstelle | Beschreibung |
+| --- | --- | --- |
+| **Ausgehend (Entity-URI)** | `sideline://calendar/event/:id` | Eindeutige Referenz für Suche, Benachrichtigungen, Grants und Verlinkungen. |
+| **Ausgehend (Entity-Slots)** | `calendar.event.detail.header`, `calendar.event.detail.sidebar`, `calendar.event.detail.tab`, `calendar.event.card.badges` | Erweiterungspunkte für fremde Plugins an jedem Termin. |
+| **Ausgehend (Widget)** | `upcoming-events` (`small` / `medium`) | Startseiten-Widget *Nächste Termine*. |
+| **Eingehend (Permissions)** | `db:plugin-schema`, `notifications:send`, `share:public-links`, `grants:manage`, `metrics:emit`, `ui:home-widget` | Minimaler Berechtigungssatz in `plugin.json`. |
+| **Eingehend (Core-API)** | `ctx.db`, `ctx.grants`, `ctx.notifications`, `ctx.metrics`, `ctx.activeScope`, `ctx.isReadOnly` | Vollständige Laufzeit-Integration gemäß SDK v3.0. |
+
+## Lokaler Quickstart
 
 ```bash
 npm install
-npm run dev      # Interaktive Core-v0.3.0-Vorschau
-npm run lint     # TypeScript-Prüfung (tsc --noEmit)
-npm run build    # Baut dist/client.js, dist/client.css, dist/server.mjs & Vorschau
+npm run lint
+npm run build
 ```
 
-## Dokumentation (4-Sektionen-Docs-as-Code-Standard)
+Erzeugte Plugin-Artefakte in `dist/`:
+- `dist/client.js` (ESM, alle 6 Core-ImportMap-Pakete externalisiert)
+- `dist/client.css` (strikt auf `.sl-p-calendar-*` isoliert, keine globalen Resets)
+- `dist/server.js` (ESM, exportiert `backendPlugin` & `default`)
 
-1. [01 — Überblick](docs/01-ueberblick.md)
-2. [02 — Einrichtung & Datenbankschema](docs/02-einrichtung.md)
-3. [03 — Architektur, API & Entity-Slots](docs/03-architektur-und-api.md)
-4. [04 — Entwicklung, Metriken & Sicherheit](docs/04-entwicklung.md)
+## Dokumentation (Docs-as-Code)
+
+1. [Überblick](./docs/01-ueberblick.md)
+2. [Nutzer-Dokumentation](./docs/02-nutzer-dokumentation.md)
+3. [Administration](./docs/03-administration.md)
+4. [Entwicklung](./docs/04-entwicklung.md)
+
+## KI-Transparenzhinweis
+
+Teile des Quellcodes, der Build-Skripte und der Dokumentation wurden KI-gestützt erstellt und gegen die verbindliche SidelineOS SDK v3.0 Spezifikation geprüft.
+
+## Lizenz
+
+Veröffentlicht unter der **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`)** – siehe [LICENSE](./LICENSE).

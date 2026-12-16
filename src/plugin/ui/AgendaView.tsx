@@ -110,22 +110,21 @@ export function AgendaView({
 
   return (
     <div className="space-y-5">
-      {/* Filterleiste */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+      <div className="sl-panel p-4 space-y-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative flex-1 max-w-md">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sl-subtle" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Termine, Orte oder Beschreibungen filtern…"
-              className="w-full rounded-lg border border-slate-200 bg-slate-50/70 py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none"
+              className="sl-input pl-9"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1">
+            <div className="flex items-center gap-1 rounded-lg bg-sl-surface-2 p-1">
               {(
                 [
                   { id: 'all', label: 'Alle' },
@@ -141,8 +140,8 @@ export function AgendaView({
                   onClick={() => setCategoryFilter(cat.id)}
                   className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     categoryFilter === cat.id
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-sl-surface text-sl-heading shadow-xs'
+                      : 'text-sl-muted hover:text-sl-heading'
                   }`}
                 >
                   {cat.label}
@@ -150,31 +149,31 @@ export function AgendaView({
               ))}
             </div>
 
-            <label className="inline-flex items-center gap-1.5 px-2 text-xs text-slate-600 cursor-pointer whitespace-nowrap">
+            <label className="inline-flex items-center gap-1.5 px-2 text-xs text-sl-muted cursor-pointer whitespace-nowrap">
               <input
                 type="checkbox"
                 checked={showCancelled}
                 onChange={(e) => setShowCancelled(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-700"
+                className="h-3.5 w-3.5 rounded border-sl-border-strong"
               />
               Abgesagte anzeigen
             </label>
           </div>
         </div>
 
-        {/* User-Scope Space-Filter gemäß Abschnitt 3 (ctx.memberSpaces) */}
         {scopeType === 'user' && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 pt-3">
-            <span className="text-xs font-medium text-slate-500">Kalender-Quellen:</span>
-            <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-sl-border pt-3">
+            <span className="text-xs font-medium text-sl-muted">Bereiche:</span>
+            <label className="inline-flex items-center gap-2 text-xs text-sl-text cursor-pointer">
               <input
                 type="checkbox"
                 checked={enabledSpaceFilterIds.has('personal')}
                 onChange={() => onToggleSpaceFilter('personal')}
-                className="h-3.5 w-3.5 rounded border-slate-300 text-slate-700"
+                className="h-3.5 w-3.5 rounded border-sl-border-strong"
               />
               <span
-                className="h-2.5 w-2.5 rounded-[2px] bg-slate-600"
+                className="sl-p-calendar-swatch-md"
+                style={{ backgroundColor: '#475569' }}
                 aria-hidden="true"
               />
               <span>Persönlich</span>
@@ -182,16 +181,16 @@ export function AgendaView({
             {memberSpaces.map((space) => (
               <label
                 key={space.spaceId}
-                className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer"
+                className="inline-flex items-center gap-2 text-xs text-sl-text cursor-pointer"
               >
                 <input
                   type="checkbox"
                   checked={enabledSpaceFilterIds.has(space.spaceId)}
                   onChange={() => onToggleSpaceFilter(space.spaceId)}
-                  className="h-3.5 w-3.5 rounded border-slate-300 text-blue-700"
+                  className="h-3.5 w-3.5 rounded border-sl-border-strong"
                 />
                 <span
-                  className="h-2.5 w-2.5 rounded-[2px]"
+                  className="sl-p-calendar-swatch-md"
                   style={{ backgroundColor: space.accentColor }}
                   aria-hidden="true"
                 />
@@ -202,21 +201,20 @@ export function AgendaView({
         )}
       </div>
 
-      {/* Gruppierte Agenda */}
       {groupedByDay.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white px-6 py-12 text-center">
-          <Calendar className="mx-auto h-6 w-6 text-slate-400" />
-          <h3 className="mt-3 text-base font-semibold text-slate-900">
+        <div className="sl-panel px-6 py-12 text-center">
+          <Calendar className="mx-auto h-6 w-6 text-sl-subtle" />
+          <h3 className="mt-3 text-base font-semibold text-sl-heading">
             Keine Termine im gewählten Filter
           </h3>
-          <p className="mt-1 text-sm text-slate-500">
-            Passe die Filterkriterien an oder lege einen neuen Termin für diesen Scope an.
+          <p className="mt-1 text-sm text-sl-muted">
+            Passe die Filterkriterien an oder lege einen neuen Termin an.
           </p>
           {canWrite && (
             <button
               type="button"
               onClick={onCreateEvent}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 cursor-pointer"
+              className="sl-btn-primary mt-4"
             >
               <Plus className="h-4 w-4" />
               Ersten Termin erstellen
@@ -230,18 +228,18 @@ export function AgendaView({
             return (
               <section key={dayKey} className="space-y-2">
                 <div className="flex items-baseline justify-between px-1">
-                  <h3 className="text-sm font-semibold text-slate-900">
+                  <h3 className="text-sm font-semibold text-sl-heading">
                     {formatDayHeadingDe(group.date)}
                     {isToday && (
-                      <span className="ml-2 text-xs font-medium text-blue-700">Heute</span>
+                      <span className="ml-2 text-xs font-medium text-sl-accent">Heute</span>
                     )}
                   </h3>
-                  <span className="text-xs text-slate-400 tabular-nums">
+                  <span className="text-xs text-sl-subtle tabular-nums">
                     {group.items.length} {group.items.length === 1 ? 'Termin' : 'Termine'}
                   </span>
                 </div>
 
-                <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+                <div className="sl-panel divide-y divide-sl-border">
                   {group.items.map((occ) => {
                     const spaceInfo = resolveEventSpace(
                       occ.ownerScopeType,
@@ -253,14 +251,14 @@ export function AgendaView({
                     return (
                       <div
                         key={occ.occurrenceId}
-                        className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-slate-50/80 sm:flex-row sm:items-center sm:justify-between"
+                        className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-sl-hover sm:flex-row sm:items-center sm:justify-between"
                       >
                         <button
                           type="button"
                           onClick={() => onOpenEvent(occ.id)}
                           className="flex min-w-0 flex-1 items-start gap-4 text-left cursor-pointer"
                         >
-                          <div className="w-28 shrink-0 pt-0.5 font-mono text-xs text-slate-600 tabular-nums">
+                          <div className="w-28 shrink-0 pt-0.5 font-mono text-xs text-sl-muted tabular-nums">
                             {formatTimeRangeDe(
                               occ.occurrenceStart,
                               occ.occurrenceEnd,
@@ -271,22 +269,22 @@ export function AgendaView({
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
                               <span
-                                className="h-2.5 w-2.5 rounded-[2px] shrink-0"
+                                className="sl-p-calendar-swatch-md"
                                 style={{ backgroundColor: spaceInfo.accentColor }}
                                 aria-hidden="true"
                               />
                               <span
                                 className={`truncate text-sm font-semibold ${
                                   isCancelled
-                                    ? 'text-slate-400 line-through'
-                                    : 'text-slate-900'
+                                    ? 'text-sl-subtle line-through'
+                                    : 'text-sl-heading'
                                 }`}
                               >
                                 {occ.title}
                               </span>
                             </div>
 
-                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-sl-muted">
                               <span>{spaceInfo.label}</span>
                               <span aria-hidden="true">·</span>
                               <span>{CATEGORY_LABELS_DE[occ.category]}</span>
@@ -300,11 +298,13 @@ export function AgendaView({
                                 <>
                                   <span aria-hidden="true">·</span>
                                   <span
-                                    className={
-                                      occ.status === 'CANCELLED'
-                                        ? 'font-medium text-rose-700'
-                                        : 'font-medium text-amber-700'
-                                    }
+                                    style={{
+                                      color:
+                                        occ.status === 'CANCELLED'
+                                          ? 'var(--sl-danger, #b91c1c)'
+                                          : 'var(--sl-warning, #b45309)',
+                                      fontWeight: 500,
+                                    }}
                                   >
                                     {STATUS_LABELS_DE[occ.status]}
                                   </span>
@@ -313,7 +313,7 @@ export function AgendaView({
                               {occ.rrule && (
                                 <>
                                   <span aria-hidden="true">·</span>
-                                  <span className="inline-flex items-center gap-1 text-slate-500">
+                                  <span className="inline-flex items-center gap-1 text-sl-muted">
                                     <Repeat className="h-3 w-3" />
                                     {formatRRuleHumanDe(occ.rrule)}
                                   </span>
@@ -322,7 +322,7 @@ export function AgendaView({
                               {occ.grantedViaSpaceId && scopeType === 'space' && (
                                 <>
                                   <span aria-hidden="true">·</span>
-                                  <span className="text-blue-700">Freigegeben (Lesend)</span>
+                                  <span className="text-sl-accent">Freigegeben (Lesend)</span>
                                 </>
                               )}
                             </div>
@@ -334,7 +334,7 @@ export function AgendaView({
                             type="button"
                             onClick={() => onExportEventIcs(occ)}
                             title="Als .ics-Datei herunterladen"
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+                            className="sl-btn-secondary py-1.5 px-2.5 text-xs"
                           >
                             <Download className="h-3.5 w-3.5" />
                             .ics
@@ -342,7 +342,7 @@ export function AgendaView({
                           <button
                             type="button"
                             onClick={() => onOpenEvent(occ.id)}
-                            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+                            className="sl-btn-secondary py-1.5 px-3 text-xs"
                           >
                             Details
                           </button>

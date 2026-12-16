@@ -1,12 +1,15 @@
 {
   "id": "calendar",
   "name": "Kalender",
-  "kurzbeschreibung": "Termine, Trainings, Spiele und übergreifende Terminplanung für Spaces und persönliche Ansichten.",
+  "kurzbeschreibung": "Termine, Trainings, Spiele und übergreifende Terminplanung für Bereiche und persönliche Ansichten.",
   "version": "1.0.0",
   "sdkVersion": "3.0",
   "minCoreVersion": "0.3.0",
   "catalogCategory": "organisation",
   "icon": "calendar",
+  "author": "SidelineOS",
+  "repositoryUrl": "https://github.com/moritztw/SidelineOS-calendar",
+  "storagePrefix": "plugins/calendar",
   "permissions": [
     "db:plugin-schema",
     "notifications:send",
@@ -20,6 +23,8 @@
     "scopes": ["user", "space"],
     "section": "organisation",
     "order": 10,
+    "layout": "standard",
+    "defaultSidebarCollapsed": false,
     "sidebarGroups": [
       {
         "id": "calendar-views",

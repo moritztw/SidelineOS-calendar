@@ -137,100 +137,111 @@ export function EventFormModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+      className="sl-p-calendar-modal-backdrop"
       role="dialog"
       aria-modal="true"
       aria-labelledby="event-modal-title"
     >
-      <div className="w-full max-w-xl rounded-xl border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+      <div className="sl-panel w-full max-w-xl shadow-xl">
+        <div className="flex items-center justify-between border-b border-sl-border px-6 py-4">
           <div>
-            <h2 id="event-modal-title" className="text-base font-semibold text-slate-900">
+            <h2 id="event-modal-title" className="text-base font-semibold text-sl-heading">
               {initialEvent ? 'Termin bearbeiten' : 'Neuen Termin erstellen'}
             </h2>
-            <p className="text-xs text-slate-500">Ziel-Scope: {scopeLabel}</p>
+            <p className="text-xs text-sl-muted">Kalender: {scopeLabel}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Dialog schließen"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+            className="sl-btn-ghost p-1.5"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="max-h-[80vh] overflow-y-auto p-6 space-y-4">
+        <form
+          onSubmit={handleSubmit}
+          className="overflow-y-auto p-6 space-y-4"
+          style={{ maxHeight: '80vh' }}
+        >
           {displayError && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
+            <div
+              className="rounded-lg border px-3.5 py-2.5 text-xs font-medium"
+              style={{
+                borderColor: 'var(--sl-danger, #dc2626)',
+                backgroundColor: 'var(--sl-danger-soft, #fef2f2)',
+                color: 'var(--sl-danger, #b91c1c)',
+              }}
+            >
               {displayError}
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-medium text-slate-700">Titel</label>
+            <label className="block text-xs font-medium text-sl-text">Titel</label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="z. B. Mannschaftstraining · Pressing & Standards"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15"
+              className="sl-input mt-1"
               required
             />
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700">Datum</label>
+              <label className="block text-xs font-medium text-sl-text">Datum</label>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums text-slate-900 focus:border-blue-600 focus:outline-none"
+                className="sl-input mt-1 tabular-nums"
                 required
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700">Beginn</label>
+              <label className="block text-xs font-medium text-sl-text">Beginn</label>
               <input
                 type="time"
                 value={startTime}
                 disabled={allDay}
                 onChange={(e) => setStartTime(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums text-slate-900 disabled:bg-slate-100 disabled:text-slate-400 focus:border-blue-600 focus:outline-none"
+                className="sl-input mt-1 tabular-nums disabled:opacity-50"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700">Ende</label>
+              <label className="block text-xs font-medium text-sl-text">Ende</label>
               <input
                 type="time"
                 value={endTime}
                 disabled={allDay}
                 onChange={(e) => setEndTime(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums text-slate-900 disabled:bg-slate-100 disabled:text-slate-400 focus:border-blue-600 focus:outline-none"
+                className="sl-input mt-1 tabular-nums disabled:opacity-50"
               />
             </div>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs text-sl-text cursor-pointer">
             <input
               type="checkbox"
               checked={allDay}
               onChange={(e) => setAllDay(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+              className="h-4 w-4 rounded border-sl-border-strong"
             />
             Ganztägiger Termin (Europe/Berlin)
           </label>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700">Kategorie</label>
+              <label className="block text-xs font-medium text-sl-text">Kategorie</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as CalendarEventCategory)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                className="sl-input mt-1"
               >
                 {(Object.keys(CATEGORY_LABELS_DE) as CalendarEventCategory[]).map((cat) => (
                   <option key={cat} value={cat}>
@@ -241,11 +252,11 @@ export function EventFormModal({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700">Status</label>
+              <label className="block text-xs font-medium text-sl-text">Status</label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as CalendarEventStatus)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+                className="sl-input mt-1"
               >
                 {(Object.keys(STATUS_LABELS_DE) as CalendarEventStatus[]).map((st) => (
                   <option key={st} value={st}>
@@ -257,25 +268,24 @@ export function EventFormModal({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700">Ort</label>
+            <label className="block text-xs font-medium text-sl-text">Ort</label>
             <input
               type="text"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               placeholder="z. B. Sportpark Nord · Kunstrasen B"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+              className="sl-input mt-1"
             />
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+          <div className="rounded-lg border border-sl-border bg-sl-surface-2 p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-medium text-slate-700">
-                Wiederholung (RFC 5545 RRULE)
-              </label>
+              <label className="text-xs font-medium text-sl-text">Wiederholung</label>
               <select
                 value={freq}
                 onChange={(e) => setFreq(e.target.value as RecurrenceFrequency | 'NONE')}
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-blue-600 focus:outline-none"
+                className="sl-input py-1 text-xs"
+                style={{ width: 'auto' }}
               >
                 <option value="NONE">Einmalig</option>
                 <option value="DAILY">Täglich</option>
@@ -295,8 +305,8 @@ export function EventFormModal({
                       onClick={() => toggleDay(wd.code)}
                       className={`h-8 w-9 rounded-md border text-xs font-medium transition-colors cursor-pointer ${
                         active
-                          ? 'border-blue-700 bg-blue-700 text-white'
-                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                          ? 'border-sl-accent bg-sl-accent text-sl-accent-contrast'
+                          : 'border-sl-border-strong bg-sl-surface text-sl-text hover:bg-sl-hover'
                       }`}
                     >
                       {wd.label}
@@ -307,7 +317,7 @@ export function EventFormModal({
             )}
 
             {freq !== 'NONE' && (
-              <div className="flex items-center gap-3 text-xs text-slate-600">
+              <div className="flex items-center gap-3 text-xs text-sl-muted">
                 <span>Anzahl Termine:</span>
                 <input
                   type="number"
@@ -315,35 +325,29 @@ export function EventFormModal({
                   max={52}
                   value={count}
                   onChange={(e) => setCount(Math.max(2, Number(e.target.value) || 2))}
-                  className="w-20 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs tabular-nums text-slate-900"
+                  className="sl-input py-1 text-xs tabular-nums"
+                  style={{ width: '5rem' }}
                 />
               </div>
             )}
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700">Beschreibung</label>
+            <label className="block text-xs font-medium text-sl-text">Beschreibung</label>
             <textarea
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Hinweise zu Treffpunkt, Ausrüstung oder Ablauf..."
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+              className="sl-input mt-1"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
-            >
+          <div className="flex items-center justify-end gap-2.5 border-t border-sl-border pt-4">
+            <button type="button" onClick={onClose} className="sl-btn-secondary">
               Abbrechen
             </button>
-            <button
-              type="submit"
-              className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800 whitespace-nowrap shrink-0 cursor-pointer"
-            >
+            <button type="submit" className="sl-btn-primary">
               {initialEvent ? 'Änderungen speichern' : 'Termin speichern'}
             </button>
           </div>

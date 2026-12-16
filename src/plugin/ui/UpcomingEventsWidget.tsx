@@ -20,9 +20,6 @@ export interface UpcomingEventsWidgetProps {
   onOpenCalendar: () => void;
 }
 
-/**
- * Offizielles Start-Hub-Widget `upcoming-events` (`ui:home-widget`) für `/me` und `/spaces/:spaceId`.
- */
 export function UpcomingEventsWidget({
   scopeType,
   scopeLabel,
@@ -38,18 +35,18 @@ export function UpcomingEventsWidget({
     .slice(0, 5);
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5">
+    <section className="sl-card p-5">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs text-slate-500">
-            Start-Hub Widget · {scopeType === 'user' ? 'Mein Kalender' : scopeLabel}
+          <p className="text-xs text-sl-muted">
+            {scopeType === 'user' ? 'Mein Kalender' : scopeLabel}
           </p>
-          <h3 className="mt-0.5 text-base font-semibold text-slate-900">Nächste Termine</h3>
+          <h3 className="mt-0.5 text-base font-semibold text-sl-heading">Nächste Termine</h3>
         </div>
         <button
           type="button"
           onClick={onOpenCalendar}
-          className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 whitespace-nowrap shrink-0 cursor-pointer"
+          className="inline-flex items-center gap-1 text-xs font-medium text-sl-accent whitespace-nowrap shrink-0 cursor-pointer"
         >
           Alle öffnen
           <ArrowRight className="h-3.5 w-3.5" />
@@ -57,17 +54,17 @@ export function UpcomingEventsWidget({
       </div>
 
       {upcoming.length === 0 ? (
-        <div className="mt-4 rounded-lg border border-dashed border-slate-200 p-6 text-center">
-          <Calendar className="mx-auto h-5 w-5 text-slate-400" />
-          <p className="mt-2 text-sm font-medium text-slate-700">
+        <div className="mt-4 rounded-lg border border-dashed border-sl-border p-6 text-center">
+          <Calendar className="mx-auto h-5 w-5 text-sl-subtle" />
+          <p className="mt-2 text-sm font-medium text-sl-heading">
             Keine anstehenden Termine
           </p>
-          <p className="mt-0.5 text-xs text-slate-500">
+          <p className="mt-0.5 text-xs text-sl-muted">
             Neue Trainings, Spiele oder Meetings erscheinen hier automatisch.
           </p>
         </div>
       ) : (
-        <ul className="mt-4 divide-y divide-slate-100">
+        <ul className="mt-4 divide-y divide-sl-border">
           {upcoming.map((ev) => {
             const spaceInfo = resolveEventSpace(
               ev.ownerScopeType,
@@ -79,27 +76,29 @@ export function UpcomingEventsWidget({
                 <button
                   type="button"
                   onClick={() => onOpenEvent(ev.id)}
-                  className="flex w-full items-center justify-between gap-4 py-3 text-left transition-colors hover:bg-slate-50/80 -mx-2 px-2 rounded-lg cursor-pointer"
+                  className="flex w-full items-center justify-between gap-4 py-3 text-left transition-colors hover:bg-sl-hover px-2 rounded-lg cursor-pointer"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span
-                        className="h-2 w-2 rounded-[2px] shrink-0"
+                        className="sl-p-calendar-swatch"
                         style={{ backgroundColor: spaceInfo.accentColor }}
                         aria-hidden="true"
                       />
-                      <span className="truncate text-sm font-medium text-slate-900">
+                      <span className="truncate text-sm font-medium text-sl-heading">
                         {ev.title}
                       </span>
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500 tabular-nums">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-sl-muted tabular-nums">
                       <span>{formatShortDateDe(ev.startsAt)}</span>
                       <span aria-hidden="true">·</span>
                       <span>{formatTimeRangeDe(ev.startsAt, ev.endsAt, ev.allDay)}</span>
                       {ev.location && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="truncate max-w-[200px]">{ev.location}</span>
+                          <span className="truncate" style={{ maxWidth: '12rem' }}>
+                            {ev.location}
+                          </span>
                         </>
                       )}
                       {scopeType === 'user' && (
@@ -110,7 +109,7 @@ export function UpcomingEventsWidget({
                       )}
                     </div>
                   </div>
-                  <span className="text-xs text-slate-400 whitespace-nowrap shrink-0">
+                  <span className="text-xs text-sl-subtle whitespace-nowrap shrink-0">
                     {CATEGORY_LABELS_DE[ev.category]}
                   </span>
                 </button>

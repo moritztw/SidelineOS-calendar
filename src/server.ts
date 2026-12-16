@@ -126,11 +126,18 @@ function icsResponse(filename: string, content: string): PluginHttpResponse {
   };
 }
 
+function resolveUserId(ctx: {
+  user?: { id?: string; uuid?: string; userId?: string };
+  activeScope?: { userId?: string };
+}): string {
+  return ctx.user?.id ?? ctx.user?.uuid ?? ctx.user?.userId ?? ctx.activeScope?.userId ?? '';
+}
+
 function resolveScope(
   req: PluginHttpRequest,
   ctx: PluginBackendKontext,
 ): { scopeType: ScopeTyp; scopeId: string; userUuid: string } {
-  const userUuid = ctx.user?.uuid ?? ctx.user?.userId ?? '';
+  const userUuid = resolveUserId(ctx);
   if (ctx.activeScope?.type === 'space' && ctx.activeScope.spaceId) {
     return { scopeType: 'space', scopeId: ctx.activeScope.spaceId, userUuid };
   }
@@ -183,7 +190,7 @@ function handleError(err: unknown): PluginHttpResponse {
 }
 
 /**
- * Offizielles Backend-Plugin (`dist/server.mjs`) für `@sidelineos/plugin-sdk` v3.0.
+ * Offizielles Backend-Plugin (`dist/server.js`) für `@sidelineos/plugin-sdk` v3.0.
  */
 const calendarBackendPlugin = definiereBackendPlugin({
   manifest,
@@ -271,6 +278,7 @@ const calendarBackendPlugin = definiereBackendPlugin({
           body: `${formatDateTimeDe(created.startsAt)}${created.location ? ` · ${created.location}` : ''}`,
           nachricht: `${formatDateTimeDe(created.startsAt)}${created.location ? ` · ${created.location}` : ''}`,
           entityUri: `sideline://calendar/event/${created.id}`,
+          linkUri: `sideline://calendar/event/${created.id}`,
           spaceId: scopeType === 'space' ? scopeId : null,
           category: 'event.created',
         });
@@ -383,6 +391,7 @@ const calendarBackendPlugin = definiereBackendPlugin({
               ? `${formatDateTimeDe(cancelled.startsAt)} · Grund: ${reason}`
               : `${formatDateTimeDe(cancelled.startsAt)} wurde abgesagt.`,
             entityUri: `sideline://calendar/event/${cancelled.id}`,
+            linkUri: `sideline://calendar/event/${cancelled.id}`,
             spaceId: scopeType === 'space' ? scopeId : null,
             category: 'event.cancelled',
           });
@@ -463,6 +472,7 @@ const calendarBackendPlugin = definiereBackendPlugin({
             titel: `Termin aktualisiert: ${updated.title}`,
             body: `${formatDateTimeDe(updated.startsAt)}${updated.location ? ` · ${updated.location}` : ''}`,
             entityUri: `sideline://calendar/event/${updated.id}`,
+            linkUri: `sideline://calendar/event/${updated.id}`,
             spaceId: scopeType === 'space' ? scopeId : null,
             category: 'event.updated',
           });
@@ -533,7 +543,7 @@ const calendarBackendPlugin = definiereBackendPlugin({
     if (!cleaned) return [];
 
     const repo = new CalendarRepository(ctx.db);
-    const userUuid = ctx.user.uuid ?? ctx.user.userId ?? '';
+    const userUuid = resolveUserId(ctx);
     const memberSpaceIds = ctx.memberSpaces.map((s) => s.spaceId);
     const accessibleGrants = ctx.grants
       ? await ctx.grants.listAccessibleForCurrentUser('event')
@@ -567,5 +577,6 @@ const calendarBackendPlugin = definiereBackendPlugin({
   },
 });
 
+export const backendPlugin = calendarBackendPlugin;
 export { manifest };
-export default calendarBackendPlugin;
+export default backendPlugin;

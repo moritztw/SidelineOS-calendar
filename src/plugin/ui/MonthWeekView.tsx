@@ -27,7 +27,7 @@ interface MonthWeekViewProps {
 }
 
 const WEEKDAY_HEADERS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as const;
-const WEEK_HOURS = Array.from({ length: 15 }, (_, idx) => idx + 7); // 07:00 - 21:00
+const WEEK_HOURS = Array.from({ length: 15 }, (_, idx) => idx + 7);
 
 export function MonthWeekView({
   mode,
@@ -121,22 +121,21 @@ export function MonthWeekView({
   const todayKey = toLocalDateKey(new Date());
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-      {/* Navigationsleiste */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+    <div className="sl-panel overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-sl-border px-4 py-3">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => handleStep(-1)}
             aria-label="Zurück"
-            className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+            className="sl-btn-secondary px-2 py-1.5"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
           <button
             type="button"
             onClick={() => setAnchorDate(new Date())}
-            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+            className="sl-btn-secondary py-1.5 text-xs"
           >
             Heute
           </button>
@@ -144,21 +143,21 @@ export function MonthWeekView({
             type="button"
             onClick={() => handleStep(1)}
             aria-label="Weiter"
-            className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+            className="sl-btn-secondary px-2 py-1.5"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
-          <h3 className="ml-2 text-sm font-semibold text-slate-900 capitalize tabular-nums">
+          <h3 className="ml-2 text-sm font-semibold text-sl-heading capitalize tabular-nums">
             {periodLabel}
           </h3>
         </div>
 
-        <span className="text-xs text-slate-500">Zeitzone: Europe/Berlin</span>
+        <span className="text-xs text-sl-muted">Europe/Berlin</span>
       </div>
 
       {mode === 'month' ? (
         <div>
-          <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50/80 text-xs font-medium text-slate-500">
+          <div className="grid grid-cols-7 border-b border-sl-border bg-sl-surface-2 text-xs font-medium text-sl-muted">
             {WEEKDAY_HEADERS.map((label) => (
               <div key={label} className="px-3 py-2 text-left">
                 {label}
@@ -166,7 +165,7 @@ export function MonthWeekView({
             ))}
           </div>
 
-          <div className="grid grid-cols-7 divide-x divide-y divide-slate-100">
+          <div className="grid grid-cols-7 divide-x divide-y divide-sl-border">
             {monthDays.map((day) => {
               const key = toLocalDateKey(day);
               const isCurrentMonth = day.getMonth() === anchorDate.getMonth();
@@ -176,8 +175,8 @@ export function MonthWeekView({
               return (
                 <div
                   key={key}
-                  className={`min-h-[116px] p-2 transition-colors ${
-                    isCurrentMonth ? 'bg-white' : 'bg-slate-50/50'
+                  className={`sl-p-calendar-month-cell p-2 transition-colors ${
+                    isCurrentMonth ? 'bg-sl-surface' : 'bg-sl-canvas'
                   }`}
                 >
                   <div className="flex items-center justify-between">
@@ -187,16 +186,16 @@ export function MonthWeekView({
                       title="Neuen Termin an diesem Tag anlegen"
                       className={`inline-flex h-6 w-6 items-center justify-center rounded-md text-xs font-medium tabular-nums cursor-pointer ${
                         isToday
-                          ? 'bg-blue-700 text-white'
+                          ? 'bg-sl-accent text-sl-accent-contrast'
                           : isCurrentMonth
-                            ? 'text-slate-800 hover:bg-slate-100'
-                            : 'text-slate-400 hover:bg-slate-100'
+                            ? 'text-sl-heading hover:bg-sl-surface-2'
+                            : 'text-sl-subtle hover:bg-sl-surface-2'
                       }`}
                     >
                       {day.getDate()}
                     </button>
                     {dayItems.length > 0 && (
-                      <span className="text-[11px] text-slate-400 tabular-nums">
+                      <span className="text-xs text-sl-subtle tabular-nums">
                         {dayItems.length}
                       </span>
                     )}
@@ -215,16 +214,16 @@ export function MonthWeekView({
                           key={occ.occurrenceId}
                           type="button"
                           onClick={() => onOpenEvent(occ.id)}
-                          className="flex w-full items-center gap-1.5 rounded-md border border-slate-200/80 bg-slate-50/90 px-1.5 py-1 text-left text-[11px] hover:border-slate-300 hover:bg-slate-100 transition-colors cursor-pointer"
+                          className="flex w-full items-center gap-1.5 rounded-md border border-sl-border bg-sl-surface-2 px-1.5 py-1 text-left text-xs hover:bg-sl-hover transition-colors cursor-pointer"
                         >
                           <span
-                            className="h-2 w-2 rounded-[2px] shrink-0"
+                            className="sl-p-calendar-swatch"
                             style={{ backgroundColor: spaceInfo.accentColor }}
                             aria-hidden="true"
                           />
                           <span
                             className={`truncate font-medium ${
-                              cancelled ? 'text-slate-400 line-through' : 'text-slate-800'
+                              cancelled ? 'text-sl-subtle line-through' : 'text-sl-text'
                             }`}
                           >
                             {occ.title}
@@ -233,7 +232,7 @@ export function MonthWeekView({
                       );
                     })}
                     {dayItems.length > 3 && (
-                      <div className="px-1 text-[11px] font-medium text-slate-500 tabular-nums">
+                      <div className="px-1 text-xs font-medium text-sl-muted tabular-nums">
                         +{dayItems.length - 3} weitere
                       </div>
                     )}
@@ -245,24 +244,23 @@ export function MonthWeekView({
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <div className="min-w-[780px]">
-            {/* Wochen-Kopfzeile */}
-            <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b border-slate-200 bg-slate-50/80">
-              <div className="px-2 py-2.5 text-[11px] text-slate-400">Zeit</div>
+          <div style={{ minWidth: '780px' }}>
+            <div className="sl-p-calendar-week-grid border-b border-sl-border bg-sl-surface-2">
+              <div className="px-2 py-2.5 text-xs text-sl-subtle">Zeit</div>
               {weekDays.map((day, idx) => {
                 const key = toLocalDateKey(day);
                 const isToday = key === todayKey;
                 return (
                   <div
                     key={key}
-                    className="border-l border-slate-200/80 px-2.5 py-2 text-left"
+                    className="border-l border-sl-border px-2.5 py-2 text-left"
                   >
-                    <div className="text-[11px] font-medium text-slate-500">
+                    <div className="text-xs font-medium text-sl-muted">
                       {WEEKDAY_HEADERS[idx]}
                     </div>
                     <div
                       className={`mt-0.5 inline-flex h-6 w-6 items-center justify-center rounded-md text-xs font-semibold tabular-nums ${
-                        isToday ? 'bg-blue-700 text-white' : 'text-slate-900'
+                        isToday ? 'bg-sl-accent text-sl-accent-contrast' : 'text-sl-heading'
                       }`}
                     >
                       {day.getDate()}
@@ -272,9 +270,8 @@ export function MonthWeekView({
               })}
             </div>
 
-            {/* Ganztägig-Zeile */}
-            <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b border-slate-200 bg-slate-50/40">
-              <div className="px-2 py-2 text-[11px] text-slate-400">Tag</div>
+            <div className="sl-p-calendar-week-grid border-b border-sl-border bg-sl-canvas">
+              <div className="px-2 py-2 text-xs text-sl-subtle">Tag</div>
               {weekDays.map((day) => {
                 const key = toLocalDateKey(day);
                 const allDayEvents = (occurrencesByDay.get(key) ?? []).filter(
@@ -283,7 +280,8 @@ export function MonthWeekView({
                 return (
                   <div
                     key={key}
-                    className="min-h-[34px] border-l border-slate-200/70 p-1 space-y-1"
+                    className="border-l border-sl-border p-1 space-y-1"
+                    style={{ minHeight: '2.25rem' }}
                   >
                     {allDayEvents.map((occ) => {
                       const spaceInfo = resolveEventSpace(
@@ -296,10 +294,10 @@ export function MonthWeekView({
                           key={occ.occurrenceId}
                           type="button"
                           onClick={() => onOpenEvent(occ.id)}
-                          className="flex w-full items-center gap-1.5 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-left text-[11px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+                          className="flex w-full items-center gap-1.5 rounded border border-sl-border bg-sl-surface px-1.5 py-0.5 text-left text-xs font-medium text-sl-text hover:bg-sl-hover cursor-pointer"
                         >
                           <span
-                            className="h-2 w-2 rounded-[2px] shrink-0"
+                            className="sl-p-calendar-swatch"
                             style={{ backgroundColor: spaceInfo.accentColor }}
                           />
                           <span className="truncate">{occ.title}</span>
@@ -311,13 +309,12 @@ export function MonthWeekView({
               })}
             </div>
 
-            {/* Stundenraster 07:00 – 21:00 */}
-            <div className="relative grid grid-cols-[64px_repeat(7,1fr)]">
-              <div className="divide-y divide-slate-100">
+            <div className="sl-p-calendar-week-grid relative">
+              <div className="divide-y divide-sl-border">
                 {WEEK_HOURS.map((hour) => (
                   <div
                     key={hour}
-                    className="h-12 px-2 pt-1 font-mono text-[11px] text-slate-400 tabular-nums"
+                    className="sl-p-calendar-hour-row px-2 pt-1 font-mono text-xs text-sl-subtle tabular-nums"
                   >
                     {String(hour).padStart(2, '0')}:00
                   </div>
@@ -332,10 +329,10 @@ export function MonthWeekView({
                 return (
                   <div
                     key={key}
-                    className="relative border-l border-slate-100 divide-y divide-slate-100"
+                    className="relative border-l border-sl-border divide-y divide-sl-border"
                   >
                     {WEEK_HOURS.map((hour) => (
-                      <div key={hour} className="h-12" />
+                      <div key={hour} className="sl-p-calendar-hour-row" />
                     ))}
 
                     {timedEvents.map((occ) => {
@@ -346,7 +343,7 @@ export function MonthWeekView({
                       const topPx = Math.max(0, ((startMinutes - 7 * 60) / 60) * 48);
                       const heightPx = Math.max(
                         34,
-                        ((Math.max(endMinutes - startMinutes, 45)) / 60) * 48,
+                        (Math.max(endMinutes - startMinutes, 45) / 60) * 48,
                       );
                       const spaceInfo = resolveEventSpace(
                         occ.ownerScopeType,
@@ -361,24 +358,24 @@ export function MonthWeekView({
                           type="button"
                           onClick={() => onOpenEvent(occ.id)}
                           style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                          className="absolute inset-x-1 overflow-hidden rounded-md border border-slate-200 bg-white px-2 py-1 text-left shadow-xs hover:border-blue-400 transition-colors cursor-pointer"
+                          className="sl-p-calendar-event-block"
                         >
                           <div className="flex items-center gap-1.5">
                             <span
-                              className="h-2 w-2 rounded-[2px] shrink-0"
+                              className="sl-p-calendar-swatch"
                               style={{ backgroundColor: spaceInfo.accentColor }}
                             />
                             <span
-                              className={`truncate text-[11px] font-semibold ${
+                              className={`truncate text-xs font-semibold ${
                                 cancelled
-                                  ? 'text-slate-400 line-through'
-                                  : 'text-slate-900'
+                                  ? 'text-sl-subtle line-through'
+                                  : 'text-sl-heading'
                               }`}
                             >
                               {occ.title}
                             </span>
                           </div>
-                          <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500 tabular-nums">
+                          <div className="mt-0.5 truncate font-mono text-xs text-sl-muted tabular-nums">
                             {formatTimeRangeDe(
                               occ.occurrenceStart,
                               occ.occurrenceEnd,

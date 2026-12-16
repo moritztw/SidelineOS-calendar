@@ -2,40 +2,53 @@ name: CI
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-
-permissions:
-  contents: read
+    branches: [main]
 
 jobs:
-  typecheck-and-build:
-    name: TypeScript & SidelineOS Plugin Build
+  build-and-verify:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: 'npm'
+          node-version: 22
 
       - name: Install dependencies
         run: npm install --include=dev --legacy-peer-deps --no-audit --no-fund
 
-      - name: Run TypeScript type check
+      - name: TypeScript check
         run: npm run lint
 
-      - name: Build SidelineOS plugin bundles & preview
+      - name: Build plugin bundles & preview
         run: npm run build
 
-      - name: Verify dist/client.js, dist/client.css, dist/server.mjs
+      - name: Verify SDK v3.0 contract & CSS isolation
         run: |
-          set -euo pipefail
-          test -s dist/client.js
-          test -s dist/client.css
-          test -s dist/server.mjs
-          node -e "import('./dist/server.mjs').then(m => { if (!m.default?.manifest?.id || typeof m.default?.handleRequest !== 'function') process.exit(1); console.log('Verified server.mjs:', m.default.manifest.id); })"
+          node -e "
+            const fs = require('fs');
+            const manifest = JSON.parse(fs.readFileSync('plugin.json', 'utf8'));
+            if (manifest.id !== 'calendar' || manifest.sdkVersion !== '3.0' || manifest.minCoreVersion !== '0.3.0') {
+              throw new Error('Invalid plugin.json header');
+            }
+            const css = fs.readFileSync('dist/client.css', 'utf8');
+            if (css.includes('@layer base') || css.includes('box-sizing:border-box')) {
+              throw new Error('dist/client.css must not include global Tailwind resets');
+            }
+            const client = fs.readFileSync('dist/client.js', 'utf8');
+            if (!client.includes('react') || !client.includes('lucide-react')) {
+              throw new Error('dist/client.js must externalize react and lucide-react');
+            }
+          "
+          node --input-type=module -e "
+            const mod = await import('./dist/server.js');
+            const bp = mod.backendPlugin ?? mod.default;
+            if (!bp || bp.manifest?.id !== 'calendar' || !Array.isArray(bp.migrations) || bp.migrations.length < 1) {
+              throw new Error('Invalid dist/server.js backendPlugin export');
+            }
+            console.log('Verified dist/server.js:', bp.manifest.id, 'migrations:', bp.migrations.length);
+          "

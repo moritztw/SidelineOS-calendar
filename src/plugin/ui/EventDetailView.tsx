@@ -42,11 +42,6 @@ interface EventDetailViewProps {
   onRevokeGrant: (grantId: string) => void;
 }
 
-/**
- * Event-Detail-Hostseite (`/spaces/:spaceId/calendar/event/:eventId`).
- * Rendert die Termin-Stammdaten und bettet direkt darunter
- * `ctx.renderEntitySlots({ entityType: 'event', entityUri: 'sideline://calendar/event/<id>', entityMeta })` ein.
- */
 export function EventDetailView({
   event,
   memberSpaces,
@@ -107,7 +102,7 @@ export function EventDetailView({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+          className="sl-btn-ghost"
         >
           <ArrowLeft className="h-4 w-4" />
           Zurück zum Kalender
@@ -117,7 +112,7 @@ export function EventDetailView({
           <button
             type="button"
             onClick={onExportIcs}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+            className="sl-btn-secondary py-1.5 px-3 text-xs"
           >
             <Download className="h-3.5 w-3.5" />
             .ics laden
@@ -128,7 +123,7 @@ export function EventDetailView({
               <button
                 type="button"
                 onClick={onEdit}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+                className="sl-btn-secondary py-1.5 px-3 text-xs"
               >
                 <Edit3 className="h-3.5 w-3.5" />
                 Bearbeiten
@@ -137,7 +132,8 @@ export function EventDetailView({
                 <button
                   type="button"
                   onClick={onCancelEvent}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="sl-btn-secondary py-1.5 px-3 text-xs"
+                  style={{ color: 'var(--sl-warning, #b45309)' }}
                 >
                   <XCircle className="h-3.5 w-3.5" />
                   Absagen
@@ -146,7 +142,8 @@ export function EventDetailView({
               <button
                 type="button"
                 onClick={onDeleteEvent}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 whitespace-nowrap shrink-0 cursor-pointer"
+                className="sl-btn-secondary py-1.5 px-3 text-xs"
+                style={{ color: 'var(--sl-danger, #b91c1c)' }}
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 Löschen
@@ -157,18 +154,17 @@ export function EventDetailView({
       </div>
 
       {writeBlockedReason && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+        <div className="rounded-lg border border-sl-border bg-sl-surface-2 px-4 py-2.5 text-xs text-sl-text">
           {writeBlockedReason}
         </div>
       )}
 
-      {/* Stammdaten */}
-      <article className="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
+      <article className="sl-panel p-6 space-y-5">
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
-            <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sl-muted">
+            <span className="inline-flex items-center gap-1.5 font-medium text-sl-text">
               <span
-                className="h-2.5 w-2.5 rounded-[2px]"
+                className="sl-p-calendar-swatch-md"
                 style={{ backgroundColor: spaceInfo.accentColor }}
               />
               {spaceInfo.label}
@@ -177,80 +173,76 @@ export function EventDetailView({
             <span>{CATEGORY_LABELS_DE[event.category]}</span>
             <span aria-hidden="true">·</span>
             <span
-              className={
-                event.status === 'CANCELLED'
-                  ? 'font-medium text-rose-700'
-                  : event.status === 'TENTATIVE'
-                    ? 'font-medium text-amber-700'
-                    : 'font-medium text-emerald-700'
-              }
+              style={{
+                fontWeight: 500,
+                color:
+                  event.status === 'CANCELLED'
+                    ? 'var(--sl-danger, #b91c1c)'
+                    : event.status === 'TENTATIVE'
+                      ? 'var(--sl-warning, #b45309)'
+                      : 'var(--sl-success, #15803d)',
+              }}
             >
               {STATUS_LABELS_DE[event.status]}
             </span>
           </div>
 
           <h1
-            className={`text-2xl font-bold tracking-tight ${
+            className={`font-display text-2xl font-semibold tracking-tight ${
               event.status === 'CANCELLED'
-                ? 'text-slate-400 line-through'
-                : 'text-slate-900'
+                ? 'text-sl-subtle line-through'
+                : 'text-sl-heading'
             }`}
           >
             {event.title}
           </h1>
         </div>
 
-        <dl className="grid grid-cols-1 gap-4 border-y border-slate-100 py-4 sm:grid-cols-2 lg:grid-cols-3 text-sm">
+        <dl className="grid grid-cols-1 gap-4 border-y border-sl-border py-4 sm:grid-cols-2 lg:grid-cols-3 text-sm">
           <div>
-            <dt className="text-xs text-slate-500">Zeitraum ({event.timezone})</dt>
-            <dd className="mt-1 font-medium text-slate-900 tabular-nums">
+            <dt className="text-xs text-sl-muted">Zeitraum ({event.timezone})</dt>
+            <dd className="mt-1 font-medium text-sl-heading tabular-nums">
               {formatFullDateTimeDe(event.startsAt, event.endsAt, event.allDay)}
             </dd>
           </div>
 
           <div>
-            <dt className="text-xs text-slate-500">Ort</dt>
-            <dd className="mt-1 flex items-center gap-1.5 font-medium text-slate-900">
-              <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <dt className="text-xs text-sl-muted">Ort</dt>
+            <dd className="mt-1 flex items-center gap-1.5 font-medium text-sl-heading">
+              <MapPin className="h-3.5 w-3.5 text-sl-subtle shrink-0" />
               <span>{event.location || 'Kein Ort hinterlegt'}</span>
             </dd>
           </div>
 
           <div>
-            <dt className="text-xs text-slate-500">Wiederholung</dt>
-            <dd className="mt-1 flex items-center gap-1.5 font-medium text-slate-900">
-              <Repeat className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <dt className="text-xs text-sl-muted">Wiederholung</dt>
+            <dd className="mt-1 flex items-center gap-1.5 font-medium text-sl-heading">
+              <Repeat className="h-3.5 w-3.5 text-sl-subtle shrink-0" />
               <span>{formatRRuleHumanDe(event.rrule)}</span>
             </dd>
-            {event.rrule && (
-              <div className="mt-0.5 font-mono text-[11px] text-slate-400">
-                RRULE:{event.rrule}
-              </div>
-            )}
           </div>
         </dl>
 
         {event.description && (
           <div>
-            <h2 className="text-xs font-medium text-slate-500">Beschreibung</h2>
-            <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-slate-700 whitespace-pre-line">
+            <h2 className="text-xs font-medium text-sl-muted">Beschreibung</h2>
+            <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-sl-text whitespace-pre-line">
               {event.description}
             </p>
           </div>
         )}
 
-        {/* Normierte Entity-URI & Space-Freigaben (`ctx.grants`) */}
-        <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-2 text-xs text-slate-600 min-w-0">
-            <Link2 className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-            <span className="text-slate-500 shrink-0">Entity-URI:</span>
-            <code className="truncate rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-800">
+        <div className="flex flex-col gap-3 border-t border-sl-border pt-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-2 text-xs text-sl-muted min-w-0">
+            <Link2 className="h-3.5 w-3.5 text-sl-subtle shrink-0" />
+            <span className="shrink-0">Direktlink:</span>
+            <code className="truncate rounded bg-sl-surface-2 px-2 py-0.5 font-mono text-xs text-sl-text">
               {entityUri}
             </code>
             <button
               type="button"
               onClick={handleCopyUri}
-              className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 whitespace-nowrap shrink-0 cursor-pointer"
+              className="sl-btn-ghost py-1 px-2 text-xs text-sl-accent"
             >
               {copiedUri ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               {copiedUri ? 'Kopiert' : 'Kopieren'}
@@ -264,15 +256,16 @@ export function EventDetailView({
                 return (
                   <span
                     key={grant.id}
-                    className="inline-flex items-center gap-1.5 text-xs text-slate-600"
+                    className="inline-flex items-center gap-1.5 text-xs text-sl-muted"
                   >
-                    <Share2 className="h-3 w-3 text-slate-400" />
+                    <Share2 className="h-3 w-3 text-sl-subtle" />
                     Freigegeben für {target?.name ?? grant.targetSpaceId}
                     {canWrite && (
                       <button
                         type="button"
                         onClick={() => onRevokeGrant(grant.id)}
-                        className="text-rose-600 hover:underline cursor-pointer"
+                        className="hover:underline cursor-pointer"
+                        style={{ color: 'var(--sl-danger, #b91c1c)' }}
                       >
                         (entfernen)
                       </button>
@@ -286,9 +279,10 @@ export function EventDetailView({
                   <select
                     value={selectedShareSpace}
                     onChange={(e) => setSelectedShareSpace(e.target.value)}
-                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700"
+                    className="sl-input py-1 text-xs"
+                    style={{ width: 'auto' }}
                   >
-                    <option value="">An Space freigeben…</option>
+                    <option value="">Für Bereich freigeben…</option>
                     {shareableTargetSpaces.map((s) => (
                       <option key={s.spaceId} value={s.spaceId}>
                         {s.name}
@@ -302,7 +296,7 @@ export function EventDetailView({
                         onGrantToSpace(selectedShareSpace);
                         setSelectedShareSpace('');
                       }}
-                      className="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+                      className="sl-btn-primary py-1 px-2.5 text-xs"
                     >
                       Freigeben
                     </button>
@@ -314,7 +308,6 @@ export function EventDetailView({
         </div>
       </article>
 
-      {/* Generische Core Entity-Slots (gibt null zurück, wenn keine aktiven Plugins angedockt sind) */}
       {renderedSlots}
     </div>
   );

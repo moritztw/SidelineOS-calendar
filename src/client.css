@@ -1,9 +1,71 @@
 /* SidelineOS-calendar Plugin Stylesheet (dist/client.css)
- * Kompatibel mit SidelineOS-core Theme-Variablen (--sl-*) und Tailwind Utility-Klassen.
+ * Strikt isoliert gemäß Handshake §7.4.5:
+ * - KEIN @import "tailwindcss" (kein globaler Preflight / Reset!)
+ * - KEINE globalen Element-Selektoren (*, html, body, h1, button, a, ul)
+ * - Ausschließlich plugin-spezifische Präfixe (.sl-p-calendar-*) auf Basis der Core --sl-* Tokens.
  */
 
-@import "tailwindcss";
-
-.sl-calendar-root {
+.sl-p-calendar-root {
+  width: 100%;
   font-variant-numeric: tabular-nums;
+}
+
+.sl-p-calendar-swatch {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.sl-p-calendar-swatch-md {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.sl-p-calendar-week-grid {
+  display: grid;
+  grid-template-columns: 4rem repeat(7, minmax(0, 1fr));
+}
+
+.sl-p-calendar-month-cell {
+  min-height: 7.25rem;
+}
+
+.sl-p-calendar-hour-row {
+  height: 3rem;
+}
+
+.sl-p-calendar-event-block {
+  position: absolute;
+  left: 0.25rem;
+  right: 0.25rem;
+  overflow: hidden;
+  border-radius: 0.375rem;
+  border: 1px solid var(--sl-border, #e2e8f0);
+  background: var(--sl-surface, #ffffff);
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.sl-p-calendar-event-block:hover {
+  border-color: var(--sl-accent, #1d4ed8);
+  background: var(--sl-hover, #f8fafc);
+}
+
+.sl-p-calendar-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.45);
+  padding: 1rem;
+  backdrop-filter: blur(2px);
 }

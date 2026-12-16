@@ -63,8 +63,10 @@ export interface CalendarBackendService {
  */
 export function createCalendarBackend(ctx: PluginBackendKontext): CalendarBackendService {
   const repo = new CalendarRepository(ctx.db);
-  const userUuid = ctx.user?.uuid ?? ctx.user?.userId ?? '';
-  const scopeType: ScopeTyp = ctx.activeScope?.type ?? 'user';
+  const userUuid =
+    ctx.user?.id ?? ctx.user?.uuid ?? ctx.user?.userId ?? ctx.activeScope?.userId ?? '';
+  const scopeType: ScopeTyp =
+    ctx.activeScope?.type === 'space' ? 'space' : 'user';
   const scopeId =
     scopeType === 'space'
       ? ctx.activeScope?.spaceId ?? ctx.space?.id ?? ''

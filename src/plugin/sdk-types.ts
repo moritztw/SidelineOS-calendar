@@ -141,13 +141,16 @@ export interface PluginManifest {
 }
 
 export interface BenutzerKonto {
-  uuid: string;
+  id?: string;
+  uuid?: string;
   userId?: string;
   username?: string;
   displayName?: string;
   anzeigename?: string;
   email?: string;
+  isSystemAdmin?: boolean;
   istSysadmin?: boolean;
+  locale?: UnterstuetzteSprache;
 }
 
 export interface SpaceKontext {
@@ -206,8 +209,9 @@ export interface MemberSpaceSummary {
 export type MemberSpaceContext = MemberSpaceSummary;
 
 export interface ActiveScope {
-  type: ScopeTyp;
+  type: ScopeTyp | 'global';
   spaceId?: string;
+  userId?: string;
 }
 
 export interface ResourceGrantRecord {
@@ -250,14 +254,16 @@ export interface PluginMetricsScope {
 }
 
 export interface NotificationSendInput {
+  recipientUserIds?: string[];
+  recipientUserUuids?: string[];
   title?: string;
   titel?: string;
   body?: string;
   nachricht?: string;
+  linkUri?: string;
   entityUri?: string;
   link?: string;
   spaceId?: string | null;
-  recipientUserUuids?: string[];
   category?: string;
 }
 
@@ -331,6 +337,7 @@ export interface PluginLaufzeitKontext {
   user?: BenutzerKonto;
   locale?: UnterstuetzteSprache;
   activeView?: string;
+  viewSubPath?: string;
   subPath?: string;
   navigateToView?: (routeSegment: string) => void;
   navigateToUri?: (uri: string) => void;

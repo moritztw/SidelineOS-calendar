@@ -1,16 +1,61 @@
 @import "tailwindcss";
 
+/* Standalone AI-Studio Preview Stylesheet (wird NICHT als dist/client.css ausgeliefert).
+ * Stellt die semantischen Core Theme-Engine-2.0 Tokens (--sl-*) und Utility-Klassen (.sl-*)
+ * bereit, damit die lokale Vorschau identisch zur SidelineOS-Core-Laufzeit aussieht.
+ */
+
+:root {
+  --sl-canvas: #f8fafc;
+  --sl-surface: #ffffff;
+  --sl-surface-2: #f1f5f9;
+  --sl-hover: #f8fafc;
+  --sl-active: #eff6ff;
+  --sl-accent: #1d4ed8;
+  --sl-accent-soft: #eff6ff;
+  --sl-accent-contrast: #ffffff;
+  --sl-heading: #0f172a;
+  --sl-text: #1e293b;
+  --sl-muted: #64748b;
+  --sl-subtle: #94a3b8;
+  --sl-border: #e2e8f0;
+  --sl-border-strong: #cbd5e1;
+  --sl-success: #15803d;
+  --sl-success-soft: #f0fdf4;
+  --sl-warning: #b45309;
+  --sl-warning-soft: #fffbeb;
+  --sl-danger: #b91c1c;
+  --sl-danger-soft: #fef2f2;
+  --sl-info: #1d4ed8;
+  --sl-info-soft: #eff6ff;
+}
+
 @theme {
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-sl-canvas: var(--sl-canvas);
+  --color-sl-surface: var(--sl-surface);
+  --color-sl-surface-2: var(--sl-surface-2);
+  --color-sl-hover: var(--sl-hover);
+  --color-sl-active: var(--sl-active);
+  --color-sl-accent: var(--sl-accent);
+  --color-sl-accent-soft: var(--sl-accent-soft);
+  --color-sl-accent-contrast: var(--sl-accent-contrast);
+  --color-sl-heading: var(--sl-heading);
+  --color-sl-text: var(--sl-text);
+  --color-sl-muted: var(--sl-muted);
+  --color-sl-subtle: var(--sl-subtle);
+  --color-sl-border: var(--sl-border);
+  --color-sl-border-strong: var(--sl-border-strong);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    color: #0f172a;
-    background-color: #f8fafc;
+    color: var(--sl-text);
+    background-color: var(--sl-canvas);
   }
 
   h1,
@@ -20,6 +65,106 @@
     font-family: var(--font-display);
     text-wrap: balance;
   }
+}
+
+.sl-panel {
+  border-radius: 0.75rem;
+  border: 1px solid var(--sl-border);
+  background-color: var(--sl-surface);
+}
+
+.sl-card {
+  border-radius: 0.75rem;
+  border: 1px solid var(--sl-border);
+  background-color: var(--sl-surface);
+}
+
+.sl-input {
+  width: 100%;
+  border-radius: 0.5rem;
+  border: 1px solid var(--sl-border-strong);
+  background-color: var(--sl-surface);
+  color: var(--sl-heading);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.sl-input:focus {
+  outline: none;
+  border-color: var(--sl-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sl-accent) 18%, transparent);
+}
+
+.sl-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 0.5rem;
+  background-color: var(--sl-accent);
+  color: var(--sl-accent-contrast);
+  padding: 0.5rem 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.sl-btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.sl-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sl-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--sl-border-strong);
+  background-color: var(--sl-surface);
+  color: var(--sl-text);
+  padding: 0.5rem 0.875rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.sl-btn-secondary:hover:not(:disabled) {
+  background-color: var(--sl-hover);
+}
+
+.sl-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 0.5rem;
+  color: var(--sl-muted);
+  padding: 0.375rem 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.sl-btn-ghost:hover {
+  background-color: var(--sl-surface-2);
+  color: var(--sl-heading);
+}
+
+.sl-table {
+  width: 100%;
+  text-align: left;
+  font-size: 0.875rem;
 }
 
 .tabular-nums {

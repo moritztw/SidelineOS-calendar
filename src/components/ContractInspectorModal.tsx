@@ -51,26 +51,29 @@ const REPO_TREE_PREVIEW = `SidelineOS-calendar/
 ├── plugin.json                    # Root-Manifest für SidelineOS-Core Installer (SDK v3.0)
 ├── package.json
 ├── .github/workflows/
-│   ├── ci.yml                     # TypeScript, Build & dist/server.mjs Prüfung
-│   └── sync-docs.yml              # 4-Sektionen Docs-as-Code Sync
+│   ├── ci.yml                     # TypeScript, Build, CSS-Isolation & 6 Externals Prüfung
+│   ├── release.yml                # USTAR .tar.gz Release-Paketierer (<= 50 MiB)
+│   └── sync-docs.yml              # 4-Sektionen Docs-as-Code Sync (DOC_SLUG: calendar)
 ├── dist/                          # Erzeugt via npm run build
-│   ├── client.js                  # Frontend-ESM-Bundle (definierePlugin, React external)
-│   ├── client.css                 # Kompiliertes Plugin-Stylesheet
-│   └── server.mjs                 # Backend-ESM-Bundle (definiereBackendPlugin)
+│   ├── client.js                  # Frontend-ESM-Bundle (6 Core-Externals inkl. lucide-react)
+│   ├── client.css                 # Isoliertes Plugin-Stylesheet (nur .sl-p-calendar-*)
+│   └── server.js                  # Backend-ESM-Bundle (backendPlugin & default)
 ├── docs/
-│   ├── 01-ueberblick.md           # Sektion 1: Überblick & Scopes
-│   ├── 02-einrichtung.md          # Sektion 2: Paketstruktur & plugin_calendar SQL
-│   ├── 03-architektur-und-api.md  # Sektion 3: API v3, Entity-Slots & Rollenmatrix
-│   ├── 04-entwicklung.md          # Sektion 4: Build, Metriken & Sicherheit
+│   ├── assets/
+│   │   └── sidelineos-logo.svg
+│   ├── 01-ueberblick.md           # Sektion 1: ueberblick (YAML-Frontmatter)
+│   ├── 02-nutzer-dokumentation.md # Sektion 2: nutzer (YAML-Frontmatter)
+│   ├── 03-administration.md       # Sektion 3: administration (YAML-Frontmatter)
+│   ├── 04-entwicklung.md          # Sektion 4: entwicklung (YAML-Frontmatter)
 │   └── handshakes/
 │       └── calendar-entity-slots-handshake.md
 ├── migrations/
 │   └── 001_init_plugin_calendar.sql
 ├── scripts/
-│   └── build-plugin.mjs           # Baut client.js, client.css & server.mjs
+│   └── build-plugin.mjs           # Baut client.js, client.css & server.js
 ├── src/
 │   ├── client.tsx                 # Offizieller Frontend-Entrypoint (definierePlugin)
-│   ├── client.css                 # Plugin-Stylesheet
+│   ├── client.css                 # Isolierte .sl-p-calendar-* Klassen
 │   ├── server.ts                  # Offizieller Backend-Entrypoint (definiereBackendPlugin)
 │   └── plugin/                    # Domain-Module, Repository, RRULE, iCal & UI-Views
 └── README.md`;

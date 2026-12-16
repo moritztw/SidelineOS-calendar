@@ -1,16 +1,32 @@
-# 01 — Überblick
+---
+title: "Überblick – SidelineOS Kalender"
+description: "Zentrale Terminplanung für persönliche Bereiche und Teams in SidelineOS mit Monats-, Wochen- und Agenda-Ansicht sowie iCal-Abos."
+section: ueberblick
+order: 10
+pluginId: "calendar"
+category: "organisation"
+audience:
+  - user
+  - coach
+  - admin
+---
 
-## Zweck & Verantwortungstrennung
+# Überblick – SidelineOS Kalender
 
-`SidelineOS-calendar` bildet die gesamte Kalender-, Termin- und iCal-Domäne innerhalb von **SidelineOS Core v0.3.0** (`@sidelineos/plugin-sdk` v3.0) ab. Der Core bleibt dabei vollständig termin- und sportartagnostisch.
+Das offizielle **Kalender-Plugin (`calendar`)** ist das zentrale Organisationsmodul für Termine in SidelineOS Core v0.3.0 (`@sidelineos/plugin-sdk` v3.0).
 
-| Schicht | Verantwortung |
-|---|---|
-| `SidelineOS-core` v0.3.0 | Unified Space Model (`core.spaces`), `ctx.memberSpaces`, generische `ui:entity-slot`-Auflösung mit ErrorBoundary pro Slot, globale Suche (`⌘K`), `sideline://`-URI-Routing, Start-Hub-Widgets (`ui:home-widget`). |
-| `SidelineOS-calendar` | Eigenes DB-Schema `plugin_calendar`, mandantensichere CRUD- & Aggregations-Logik (`dist/server.mjs`), RFC 5545 RRULE-Expansion, `.ics`-Export & gehashte Abo-Feeds, Event-Detail-Hostseite (`dist/client.js` & `dist/client.css`), Benachrichtigungen und Metriken. |
-| Angedockte Fach-Plugins | `attendance`, `timetable`, `video`, `tendency`, `stats` docken lose über `entityUri = 'sideline://calendar/event/<id>'` an die Event-Detailseite an — ohne Code- oder DB-Abhängigkeit auf `calendar`. |
+## Funktionsumfang
 
-## Unterstützte Scopes
+- **Persönliche und Team-Ansicht:** Im persönlichen Bereich bündelt der Kalender automatisch eigene Termine, Termine aus allen Bereichen, in denen du Mitglied bist, sowie einzeln geteilte Termine. In einem Bereich siehst du fokussiert dessen Termine.
+- **Drei Kalenderansichten:** Monatsraster, Wochenplan mit Zeitachse (06:00–22:00) sowie eine gruppierte Agenda-Liste.
+- **Wiederkehrende Termine:** Unterstützung für wöchentliche, zweiwöchentliche und monatliche Serien (RFC 5545 RRULE) mit automatischer Expansion im gewählten Zeitraum.
+- **Termindetails & Erweiterungsflächen:** Detailansicht mit Direkt-Export (`.ics`), Freigaben und Integrationsflächen für weitere Module (z. B. Anwesenheit, Trainingspläne, Aufgaben).
+- **Startseiten-Widget:** Zeigt die nächsten anstehenden Termine direkt auf der SidelineOS-Startseite.
+- **iCal-Export & Kalender-Abos:** Einzeltermine oder komplette Kalender als `.ics` herunterladen oder als sicheren, schreibgeschützten Abo-Link in Apple Kalender, Google Kalender oder Outlook einbinden.
 
-1. **`user`-Scope (`/api/v3/plugins/calendar/me/*`)**: Aggregiert persönliche Termine (`owner_scope_type = 'user'`) und alle Termine der Spaces aus `ctx.memberSpaces` inklusive Space-Farbcodierung und Filter-Checkboxen.
-2. **`space`-Scope (`/api/v3/plugins/calendar/spaces/:spaceId/*`)**: Zeigt alle Termine des jeweiligen Spaces sowie optional über `ctx.grants` (`core.resource_grants`) lesend freigegebene Termine anderer Spaces.
+## Unterstützte Bereiche (Scopes)
+
+| Bereich | Verhalten |
+| --- | --- |
+| **Persönlich (`user`)** | Aggregiert persönliche Termine + Termine aller Mitglieds-Bereiche + geteilte Einzeltermine. |
+| **Bereich (`space`)** | Zeigt und verwaltet Termine des gewählten Bereichs (z. B. Verein, Abteilung oder Mannschaft). |
