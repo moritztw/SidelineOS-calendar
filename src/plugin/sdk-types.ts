@@ -512,6 +512,8 @@ export interface IcalFeedRecord {
   id: string;
   tokenHash: string;
   tokenPreview?: string;
+  feedToken?: string | null;
+  memberSpaceIds?: string[];
   ownerScopeType: ScopeTyp;
   ownerScopeId: string;
   createdBy: string;

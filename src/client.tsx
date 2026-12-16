@@ -7,7 +7,6 @@ import {
   type CalendarEvent,
   type CreateCalendarEventInput,
   type GrantRecord,
-  type IcalFeedRecord,
   type PluginAnsichtProps,
   type PluginHomeWidgetProps,
   type PluginLaufzeitKontext,
@@ -134,7 +133,7 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [grantedEventIds, setGrantedEventIds] = useState<Set<string>>(new Set());
   const [eventGrants, setEventGrants] = useState<GrantRecord[]>([]);
-  const [feeds, setFeeds] = useState<IcalFeedRecord[]>([]);
+  const [feedUrl, setFeedUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
@@ -200,9 +199,9 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
     setLoading(true);
     setErrorMessage(null);
     try {
-      const [eventsRes, feedsRes] = await Promise.all([
+      const [eventsRes, feedRes] = await Promise.all([
         pluginFetch(ctx, '/events'),
-        pluginFetch(ctx, '/feeds'),
+        pluginFetch(ctx, '/feed'),
       ]);
       if (!eventsRes.ok) {
         const err = (await eventsRes.json().catch(() => ({}))) as { fehler?: string };
@@ -215,9 +214,10 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
       setEvents(eventsPayload.events ?? []);
       setGrantedEventIds(new Set(eventsPayload.grantedEventIds ?? []));
 
-      if (feedsRes.ok) {
-        const feedsPayload = (await feedsRes.json()) as { feeds?: IcalFeedRecord[] };
-        setFeeds(feedsPayload.feeds ?? []);
+      if (feedRes.ok) {
+        const feedPayload = (await feedRes.json()) as { publicPath?: string | null };
+        const origin = typeof window !== 'undefined' ? window.location.origin : '';
+        setFeedUrl(feedPayload.publicPath ? `${origin}${feedPayload.publicPath}` : null);
       }
     } catch (err) {
       setErrorMessage(
@@ -360,36 +360,21 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
     URL.revokeObjectURL(url);
   };
 
-  const handleCreateFeed = async (label: string) => {
-    const res = await pluginFetch(ctx, '/feeds', {
+  const handleRotateFeed = async () => {
+    const res = await pluginFetch(ctx, '/feed/rotate', {
       method: 'POST',
-      body: JSON.stringify({ label }),
+      body: JSON.stringify({}),
     });
     const data = (await res.json().catch(() => ({}))) as {
-      feed?: IcalFeedRecord;
-      rawToken?: string;
-      publicPath?: string;
+      publicPath?: string | null;
       fehler?: string;
     };
-    if (!res.ok || !data.rawToken || !data.publicPath) {
-      throw new Error(data.fehler ?? 'Kalender-Abo konnte nicht erstellt werden.');
+    if (!res.ok || !data.publicPath) {
+      throw new Error(data.fehler ?? 'Kalender-Link konnte nicht erneuert werden.');
     }
-    await loadData();
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    return {
-      rawToken: data.rawToken,
-      feedUrl: `${origin}${data.publicPath}`,
-    };
-  };
-
-  const handleRevokeFeed = async (feedId: string) => {
-    const res = await pluginFetch(ctx, `/feeds/${encodeURIComponent(feedId)}/revoke`, {
-      method: 'POST',
-    });
-    if (res.ok) {
-      await loadData();
-      setStatusNotice('Kalender-Abo widerrufen.');
-    }
+    setFeedUrl(`${origin}${data.publicPath}`);
+    setStatusNotice('Neuer iCal-Link erzeugt. Der bisherige Link ist ab sofort ungültig.');
   };
 
   const handleGrantToSpace = async (targetSpaceId: string) => {
@@ -581,11 +566,9 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
             <FeedsView
               scopeType={scopeType}
               scopeLabel={scopeLabel}
-              feeds={feeds}
-              canManageFeeds={canManage && !ctx.isReadOnly}
-              manageBlockedReason={canManage && !ctx.isReadOnly ? null : writeBlockedReason}
-              onCreateFeed={handleCreateFeed}
-              onRevokeFeed={(id) => void handleRevokeFeed(id)}
+              feedUrl={feedUrl}
+              canRotateFeed={canManage && !ctx.isReadOnly}
+              onRotateFeed={handleRotateFeed}
               onExportScopeIcs={() =>
                 void triggerDownloadFromEndpoint(
                   '/export.ics',

@@ -150,14 +150,6 @@ export default function App() {
     return null;
   }, [lifecycleBlock, canWrite, scopeType, currentSpace]);
 
-  const manageFeedsBlockedReason = useMemo(() => {
-    if (lifecycleBlock) return lifecycleBlock.message;
-    if (!canManage && scopeType === 'space' && currentSpace) {
-      return `Nur Space-Admin und Staff dürfen Space-iCal-Feeds verwalten (aktuelle Rolle: ${ROLE_LABELS_DE[currentSpace.effectiveRole]}).`;
-    }
-    return null;
-  }, [lifecycleBlock, canManage, scopeType, currentSpace]);
-
   const { events: scopedEvents, grantedIds } = useMemo(
     () =>
       queryScopedEvents(
@@ -170,13 +162,21 @@ export default function App() {
     [store, scopeType, scopeId, memberSpaces],
   );
 
-  const scopedFeeds = useMemo(
+  const activeScopeFeed = useMemo(
     () =>
-      store.feeds.filter(
-        (f) => f.ownerScopeType === scopeType && f.ownerScopeId === scopeId,
-      ),
+      store.feeds.find(
+        (f) => f.ownerScopeType === scopeType && f.ownerScopeId === scopeId && f.active,
+      ) ?? null,
     [store.feeds, scopeType, scopeId],
   );
+
+  const activeScopeFeedUrl = useMemo(() => {
+    const token =
+      activeScopeFeed?.feedToken ??
+      `demo${scopeType}${scopeId}`.replace(/[^a-z0-9]/gi, '').padEnd(32, '0');
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://alpha.sidelineos.de';
+    return `${origin}/api/v3/public/plugins/calendar/ical/${token}.ics`;
+  }, [activeScopeFeed, scopeType, scopeId]);
 
   const selectedEvent = useMemo(
     () => store.events.find((e) => e.id === selectedEventId) ?? null,
@@ -346,19 +346,20 @@ export default function App() {
     showToast('Space-Freigabe entfernt.');
   };
 
-  const handleCreateFeed = async (label: string) => {
-    const result = await createLocalFeedWithGuard(permCtx, label);
-    setStore((prev) => ({ ...prev, feeds: [result.feed, ...prev.feeds] }));
-    showToast('Neuer widerrufbarer iCal-Feed erstellt (Token als SHA-256 gehasht).');
-    return { feedUrl: result.feedUrl, rawToken: result.rawToken };
-  };
-
-  const handleRevokeFeed = (feedId: string) => {
+  const handleRotateFeed = async () => {
+    const result = await createLocalFeedWithGuard(permCtx, `${scopeLabel} Kalender-Abo`);
     setStore((prev) => ({
       ...prev,
-      feeds: prev.feeds.map((f) => (f.id === feedId ? { ...f, active: false } : f)),
+      feeds: [
+        result.feed,
+        ...prev.feeds.map((f) =>
+          f.ownerScopeType === scopeType && f.ownerScopeId === scopeId
+            ? { ...f, active: false }
+            : f,
+        ),
+      ],
     }));
-    showToast('iCal-Feed widerrufen. Token ist ab sofort ungültig.');
+    showToast('Neuer iCal-Link erzeugt. Der bisherige Link ist ab sofort ungültig.');
   };
 
   const handleExportSingleIcs = (event: CalendarEvent) => {
@@ -806,11 +807,9 @@ export default function App() {
             <FeedsView
               scopeType={scopeType}
               scopeLabel={scopeLabel}
-              feeds={scopedFeeds}
-              canManageFeeds={canManage}
-              manageBlockedReason={manageFeedsBlockedReason}
-              onCreateFeed={handleCreateFeed}
-              onRevokeFeed={handleRevokeFeed}
+              feedUrl={activeScopeFeedUrl}
+              canRotateFeed={canManage}
+              onRotateFeed={handleRotateFeed}
               onExportScopeIcs={handleExportScopeIcs}
             />
           )}

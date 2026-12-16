@@ -68,6 +68,8 @@ export function serializeEventsToIcs(
     'METHOD:PUBLISH',
     `X-WR-CALNAME:${escapeIcsText(options.calendarName)}`,
     'X-WR-TIMEZONE:Europe/Berlin',
+    'REFRESH-INTERVAL;VALUE=DURATION:PT15M',
+    'X-PUBLISHED-TTL:PT15M',
   ];
 
   for (const event of events) {

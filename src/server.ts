@@ -80,6 +80,19 @@ CREATE INDEX IF NOT EXISTS idx_calendar_ical_feeds_scope
   ON plugin_calendar.ical_feeds (owner_scope_type, owner_scope_id, active);
 `,
   },
+  {
+    id: '002_ical_single_feed_per_scope',
+    name: 'Persistenter Einzel-Feed pro Scope (feed_token & member_space_ids)',
+    sql: `
+ALTER TABLE plugin_calendar.ical_feeds
+  ADD COLUMN IF NOT EXISTS feed_token TEXT,
+  ADD COLUMN IF NOT EXISTS member_space_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+CREATE INDEX IF NOT EXISTS idx_calendar_ical_feeds_token
+  ON plugin_calendar.ical_feeds (feed_token)
+  WHERE active = TRUE;
+`,
+  },
 ];
 
 function createId(prefix: string): string {
@@ -143,13 +156,17 @@ function jsonResponse(status: number, body: unknown): PluginHttpResponse {
   };
 }
 
-function icsResponse(filename: string, content: string): PluginHttpResponse {
+function icsResponse(
+  filename: string,
+  content: string,
+  inline = false,
+): PluginHttpResponse {
   return {
     status: 200,
     headers: {
       'content-type': 'text/calendar; charset=utf-8',
-      'content-disposition': `attachment; filename="${filename}"`,
-      'cache-control': 'no-store',
+      'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${filename}"`,
+      'cache-control': inline ? 'no-cache, must-revalidate' : 'no-store',
     },
     body: content,
   };
@@ -307,6 +324,14 @@ const calendarBackendPlugin = definiereBackendPlugin({
               )
             : await repo.listSpaceEvents(scopeId, grantedEventIds, range);
 
+        if (scopeType === 'user' && userUuid) {
+          try {
+            await repo.syncUserFeedMemberSpaces(userUuid, memberSpaceIds);
+          } catch {
+            // Optionale Feed-Sync-Aktualisierung darf Events-Abruf nicht blockieren
+          }
+        }
+
         return jsonResponse(200, {
           scope: { type: scopeType, id: scopeId },
           events,
@@ -383,34 +408,61 @@ const calendarBackendPlugin = definiereBackendPlugin({
         return icsResponse(`sidelineos-${scopeType}-${scopeId}.ics`, ics);
       }
 
-      // GET /feeds
-      if (method === 'GET' && path === 'feeds') {
-        const feeds = await repo.listFeeds(scopeType, scopeId);
-        return jsonResponse(200, { feeds });
-      }
-
-      // POST /feeds
-      if (method === 'POST' && path === 'feeds') {
-        assertCanManageFeeds(permCtx);
-        const body = parseJsonBody(req.body);
-        const label =
-          typeof body.label === 'string' && body.label.trim()
-            ? body.label.trim()
-            : 'Kalender-Abo';
-        const { rawToken, tokenHash, tokenPreview } = await generateSecureFeedToken();
-        const feed = await repo.createFeed({
+      // GET /feed | GET /feeds — liefert (oder erstellt automatisch) den einen Feed der Instanz
+      if (method === 'GET' && (path === 'feed' || path === 'feeds')) {
+        const defaultLabel =
+          scopeType === 'user'
+            ? 'SidelineOS – Mein Kalender'
+            : `SidelineOS – ${ctx.space?.name ?? scopeId}`;
+        const feed = await repo.getOrCreateScopeFeed({
           id: createId('feed'),
-          tokenHash,
           ownerScopeType: scopeType,
           ownerScopeId: scopeId,
-          createdBy: userUuid,
-          label,
+          createdBy: userUuid || scopeId,
+          label: defaultLabel,
+          memberSpaceIds,
+          generateToken: async () => {
+            const generated = await generateSecureFeedToken();
+            return { rawToken: generated.rawToken, tokenHash: generated.tokenHash };
+          },
         });
-        await ctx.metrics?.increment('calendar.feed.created', 1);
+        const publicPath = feed.feedToken
+          ? `/api/v3/public/plugins/calendar/ical/${feed.feedToken}.ics`
+          : null;
+        return jsonResponse(200, {
+          feed,
+          publicPath,
+          feeds: [feed],
+        });
+      }
+
+      // POST /feed/rotate | POST /feeds — rotiert den iCal-Abo-Link der aktuellen Instanz
+      if (method === 'POST' && (path === 'feed/rotate' || path === 'feeds')) {
+        assertCanManageFeeds(permCtx);
+        const defaultLabel =
+          scopeType === 'user'
+            ? 'SidelineOS – Mein Kalender'
+            : `SidelineOS – ${ctx.space?.name ?? scopeId}`;
+        const feed = await repo.rotateScopeFeed({
+          id: createId('feed'),
+          ownerScopeType: scopeType,
+          ownerScopeId: scopeId,
+          createdBy: userUuid || scopeId,
+          label: defaultLabel,
+          memberSpaceIds,
+          generateToken: async () => {
+            const generated = await generateSecureFeedToken();
+            return { rawToken: generated.rawToken, tokenHash: generated.tokenHash };
+          },
+        });
+        await emitMetricSafe(ctx, 'calendar.feed.created', 1);
+        const publicPath = feed.feedToken
+          ? `/api/v3/public/plugins/calendar/ical/${feed.feedToken}.ics`
+          : null;
         return jsonResponse(201, {
-          feed: { ...feed, tokenPreview },
-          rawToken,
-          publicPath: `/api/v3/public/plugins/calendar/ical/${rawToken}.ics`,
+          feed,
+          rawToken: feed.feedToken ?? undefined,
+          publicPath,
         });
       }
 
@@ -426,7 +478,7 @@ const calendarBackendPlugin = definiereBackendPlugin({
         if (!revoked) {
           return jsonResponse(404, { fehler: 'iCal-Feed nicht gefunden.' });
         }
-        await ctx.metrics?.increment('calendar.feed.revoked', 1);
+        await emitMetricSafe(ctx, 'calendar.feed.revoked', 1);
         return jsonResponse(200, { revoked: true });
       }
 
@@ -580,36 +632,42 @@ const calendarBackendPlugin = definiereBackendPlugin({
   ): Promise<PluginHttpResponse> {
     try {
       const method = (req.method || 'GET').toUpperCase();
-      if (method !== 'GET') {
+      if (method !== 'GET' && method !== 'HEAD') {
         return jsonResponse(405, { fehler: 'Öffentliche iCal-Feeds sind rein lesend.' });
       }
       const path = normalizePath(req);
-      const tokenMatch = /^ical\/([^/]+?)(?:\.ics)?$/.exec(path);
-      if (!tokenMatch) {
+      const tokenMatch =
+        /(?:^|\/)(?:ical\/)?([^/]+?)(?:\.ics)?$/i.exec(path);
+      if (!tokenMatch || !tokenMatch[1]) {
         return jsonResponse(404, { fehler: 'Ungültiger iCal-Feed-Pfad.' });
       }
 
       const rawToken = decodeURIComponent(tokenMatch[1]);
       const tokenHash = await hashFeedToken(rawToken);
       const repo = new CalendarRepository(ctx.db);
-      const feed = await repo.findActiveFeedByTokenHash(tokenHash);
+      const feed = await repo.findActiveFeedByToken(rawToken, tokenHash);
       if (!feed) {
         return jsonResponse(404, {
           fehler: 'Kalender-Feed nicht gefunden oder widerrufen.',
         });
       }
 
+      const persistedSpaceIds =
+        feed.memberSpaceIds && feed.memberSpaceIds.length > 0
+          ? feed.memberSpaceIds
+          : (ctx.memberSpaces ?? []).map((s) => s.spaceId);
+
       const events =
         feed.ownerScopeType === 'space'
           ? await repo.listSpaceEvents(feed.ownerScopeId)
           : await repo.listUserAggregatedEvents(
               feed.ownerScopeId,
-              (ctx.memberSpaces ?? []).map((s) => s.spaceId),
+              persistedSpaceIds,
             );
 
-      await ctx.metrics?.increment('calendar.feed.polled', 1);
+      await emitMetricSafe(ctx, 'calendar.feed.polled', 1);
       const ics = serializeEventsToIcs(events, { calendarName: feed.label });
-      return icsResponse(`${feed.id}.ics`, ics);
+      return icsResponse(`${feed.id}.ics`, method === 'HEAD' ? '' : ics, true);
     } catch (err) {
       return handleError(err);
     }

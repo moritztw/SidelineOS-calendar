@@ -32,8 +32,9 @@ Statt einen Termin zu löschen, kannst du in der Detailansicht auf **Absagen** k
 
 ## Termine in externen Kalender-Apps abonnieren
 
-1. Öffne **Kalender-Abos & iCal**.
-2. Vergib eine Bezeichnung (z. B. *Mein iPhone-Kalender*) und klicke auf **Neues Abo erstellen**.
-3. Kopiere die angezeigte Adresse sofort und füge sie in Apple Kalender, Google Kalender oder Outlook als Kalender-Abonnement hinzu.
+1. Öffne **iCal-Feeds** im gewünschten Bereich (oder unter *Mein Kalender* für alle deine Bereiche zusammen).
+2. Kopiere den fertigen **iCal-Abo-Link** oder klicke direkt auf **In Kalender-App abonnieren**.
+3. Füge den Link in Apple Kalender, Google Kalender oder Outlook als Kalender-Abonnement hinzu – Änderungen werden automatisch synchronisiert.
+4. Alternativ kannst du alle aktuellen Termine einmalig als `.ics`-Datei herunterladen.
 
-> **Sicherheitshinweis:** Die Abo-Adresse wird aus Sicherheitsgründen nur einmal direkt nach dem Erstellen im Klartext angezeigt. Du kannst jedes Abo jederzeit mit einem Klick widerrufen.
+> **Sicherheitshinweis:** Falls ein Link einmal nicht mehr gültig sein soll, kannst du über **Link zurücksetzen** jederzeit einen neuen Link erzeugen. Der bisherige Link wird sofort ungültig.

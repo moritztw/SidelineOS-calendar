@@ -33,12 +33,30 @@ interface EventRow {
 interface IcalFeedRow {
   id: string;
   token_hash: string;
+  feed_token?: string | null;
+  member_space_ids?: string[] | string | null;
   owner_scope_type: PluginScopeType;
   owner_scope_id: string;
   created_by: string;
   label: string;
   active: boolean;
   created_at: string;
+}
+
+function parseMemberSpaceIds(raw: string[] | string | null | undefined): string[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw.filter((v): v is string => typeof v === 'string');
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed)
+        ? parsed.filter((v): v is string => typeof v === 'string')
+        : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
 }
 
 function mapEventRow(row: EventRow): CalendarEvent {
@@ -68,6 +86,8 @@ function mapFeedRow(row: IcalFeedRow): IcalFeedRecord {
   return {
     id: row.id,
     tokenHash: row.token_hash,
+    feedToken: row.feed_token ?? null,
+    memberSpaceIds: parseMemberSpaceIds(row.member_space_ids),
     ownerScopeType: row.owner_scope_type,
     ownerScopeId: row.owner_scope_id,
     createdBy: row.created_by,
@@ -351,6 +371,8 @@ export class CalendarRepository {
   async createFeed(params: {
     id: string;
     tokenHash: string;
+    feedToken?: string | null;
+    memberSpaceIds?: ReadonlyArray<string>;
     ownerScopeType: PluginScopeType;
     ownerScopeId: string;
     createdBy: string;
@@ -358,19 +380,124 @@ export class CalendarRepository {
   }): Promise<IcalFeedRecord> {
     const sql = `
       INSERT INTO plugin_calendar.ical_feeds (
-        id, token_hash, owner_scope_type, owner_scope_id, created_by, label, active
-      ) VALUES ($1, $2, $3, $4, $5, $6, TRUE)
+        id, token_hash, feed_token, member_space_ids, owner_scope_type, owner_scope_id, created_by, label, active
+      ) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, TRUE)
       RETURNING *
     `;
     const result = await this.db.query<IcalFeedRow>(sql, [
       params.id,
       params.tokenHash,
+      params.feedToken ?? null,
+      JSON.stringify(params.memberSpaceIds ?? []),
       params.ownerScopeType,
       params.ownerScopeId,
       params.createdBy,
       params.label.trim() || 'Kalender-Abo',
     ]);
     return mapFeedRow(result.rows[0]);
+  }
+
+  async getOrCreateScopeFeed(params: {
+    id: string;
+    ownerScopeType: PluginScopeType;
+    ownerScopeId: string;
+    createdBy: string;
+    label: string;
+    memberSpaceIds?: ReadonlyArray<string>;
+    generateToken: () => Promise<{ rawToken: string; tokenHash: string }>;
+  }): Promise<IcalFeedRecord> {
+    const existingRes = await this.db.query<IcalFeedRow>(
+      `
+        SELECT *
+        FROM plugin_calendar.ical_feeds
+        WHERE owner_scope_type = $1
+          AND owner_scope_id = $2
+          AND active = TRUE
+          AND feed_token IS NOT NULL
+          AND feed_token <> ''
+        ORDER BY created_at DESC
+        LIMIT 1
+      `,
+      [params.ownerScopeType, params.ownerScopeId],
+    );
+
+    if (existingRes.rows[0]) {
+      const existing = mapFeedRow(existingRes.rows[0]);
+      if (params.ownerScopeType === 'user' && params.memberSpaceIds) {
+        await this.syncUserFeedMemberSpaces(params.ownerScopeId, params.memberSpaceIds);
+        return { ...existing, memberSpaceIds: [...params.memberSpaceIds] };
+      }
+      return existing;
+    }
+
+    await this.db.query(
+      `
+        UPDATE plugin_calendar.ical_feeds
+        SET active = FALSE
+        WHERE owner_scope_type = $1 AND owner_scope_id = $2 AND active = TRUE
+      `,
+      [params.ownerScopeType, params.ownerScopeId],
+    );
+
+    const { rawToken, tokenHash } = await params.generateToken();
+    return this.createFeed({
+      id: params.id,
+      tokenHash,
+      feedToken: rawToken,
+      memberSpaceIds: params.ownerScopeType === 'user' ? params.memberSpaceIds ?? [] : [],
+      ownerScopeType: params.ownerScopeType,
+      ownerScopeId: params.ownerScopeId,
+      createdBy: params.createdBy,
+      label: params.label,
+    });
+  }
+
+  async rotateScopeFeed(params: {
+    id: string;
+    ownerScopeType: PluginScopeType;
+    ownerScopeId: string;
+    createdBy: string;
+    label: string;
+    memberSpaceIds?: ReadonlyArray<string>;
+    generateToken: () => Promise<{ rawToken: string; tokenHash: string }>;
+  }): Promise<IcalFeedRecord> {
+    await this.db.query(
+      `
+        UPDATE plugin_calendar.ical_feeds
+        SET active = FALSE
+        WHERE owner_scope_type = $1 AND owner_scope_id = $2 AND active = TRUE
+      `,
+      [params.ownerScopeType, params.ownerScopeId],
+    );
+
+    const { rawToken, tokenHash } = await params.generateToken();
+    return this.createFeed({
+      id: params.id,
+      tokenHash,
+      feedToken: rawToken,
+      memberSpaceIds: params.ownerScopeType === 'user' ? params.memberSpaceIds ?? [] : [],
+      ownerScopeType: params.ownerScopeType,
+      ownerScopeId: params.ownerScopeId,
+      createdBy: params.createdBy,
+      label: params.label,
+    });
+  }
+
+  async syncUserFeedMemberSpaces(
+    userId: string,
+    memberSpaceIds: ReadonlyArray<string>,
+  ): Promise<void> {
+    if (!userId) return;
+    await this.db.query(
+      `
+        UPDATE plugin_calendar.ical_feeds
+        SET member_space_ids = $2::jsonb
+        WHERE owner_scope_type = 'user'
+          AND owner_scope_id = $1
+          AND active = TRUE
+      `,
+      [userId, JSON.stringify(memberSpaceIds)],
+    );
   }
 
   async revokeFeed(
@@ -395,6 +522,21 @@ export class CalendarRepository {
       LIMIT 1
     `;
     const result = await this.db.query<IcalFeedRow>(sql, [tokenHash]);
+    return result.rows[0] ? mapFeedRow(result.rows[0]) : null;
+  }
+
+  async findActiveFeedByToken(
+    rawToken: string,
+    tokenHash: string,
+  ): Promise<IcalFeedRecord | null> {
+    const sql = `
+      SELECT *
+      FROM plugin_calendar.ical_feeds
+      WHERE active = TRUE
+        AND (token_hash = $1 OR feed_token = $2)
+      LIMIT 1
+    `;
+    const result = await this.db.query<IcalFeedRow>(sql, [tokenHash, rawToken]);
     return result.rows[0] ? mapFeedRow(result.rows[0]) : null;
   }
 }

@@ -240,6 +240,7 @@ export function createSeedFeeds(): IcalFeedRecord[] {
       id: 'feed_herren_public',
       tokenHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
       tokenPreview: '9f41a8…7c2e',
+      feedToken: '9f41a8c3b2e74d5a10f6e892a34c5d6e7f8091a2b3c47c2e',
       ownerScopeType: 'space',
       ownerScopeId: 'spc_herren_1',
       createdBy: DEMO_CURRENT_USER.userId,
@@ -251,6 +252,7 @@ export function createSeedFeeds(): IcalFeedRecord[] {
       id: 'feed_user_personal',
       tokenHash: '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92',
       tokenPreview: '4b19d2…e01a',
+      feedToken: '4b19d2e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3e01a',
       ownerScopeType: 'user',
       ownerScopeId: DEMO_CURRENT_USER.userId,
       createdBy: DEMO_CURRENT_USER.userId,
@@ -417,9 +419,9 @@ export async function createLocalFeedWithGuard(
     createdAt: new Date().toISOString(),
   };
   return {
-    feed,
+    feed: { ...feed, feedToken: rawToken },
     rawToken,
-    feedUrl: `https://app.sidelineos.de/api/plugins/calendar/public/ical/${rawToken}.ics`,
+    feedUrl: `https://alpha.sidelineos.de/api/v3/public/plugins/calendar/ical/${rawToken}.ics`,
   };
 }
 
