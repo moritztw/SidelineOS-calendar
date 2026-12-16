@@ -47,10 +47,13 @@ jobs:
           "
 
       - name: Notify SidelineOS Docs Hub (if configured)
-        if: ${{ secrets.DOCS_SYNC_TOKEN != '' }}
         env:
           DOCS_SYNC_TOKEN: ${{ secrets.DOCS_SYNC_TOKEN }}
         run: |
+          if [ -z "${DOCS_SYNC_TOKEN}" ]; then
+            echo "DOCS_SYNC_TOKEN is not configured; skipping Docs Hub dispatch."
+            exit 0
+          fi
           curl -fsSL -X POST \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer ${DOCS_SYNC_TOKEN}" \
