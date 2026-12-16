@@ -409,12 +409,12 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
   };
 
   return (
-    <div className="sl-p-calendar-root w-full space-y-6">
+    <div className="sl-p-calendar-root sl-p-calendar-stack-lg w-full">
       {localView !== 'detail' && (
-        <div className="space-y-4">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="sl-p-calendar-stack-md">
+          <div className="sl-p-calendar-header">
             <div>
-              <h1 className="font-display text-2xl font-semibold tracking-tight text-sl-heading">
+              <h1 className="sl-p-calendar-heading font-display text-2xl font-semibold tracking-tight text-sl-heading">
                 {scopeLabel}
               </h1>
               <p className="mt-1 text-sm text-sl-muted">
@@ -431,8 +431,8 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1 rounded-lg bg-sl-surface-2 p-1">
+            <div className="sl-p-calendar-header-actions">
+              <div className="sl-p-calendar-segmented">
                 {(
                   [
                     { id: 'agenda', label: 'Übersicht' },
@@ -445,10 +445,8 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
                     key={tab.id}
                     type="button"
                     onClick={() => navigateView(tab.id)}
-                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      localView === tab.id
-                        ? 'bg-sl-surface text-sl-heading shadow-xs'
-                        : 'text-sl-muted hover:text-sl-heading'
+                    className={`sl-p-calendar-segmented-btn ${
+                      localView === tab.id ? 'sl-p-calendar-segmented-btn-active' : ''
                     }`}
                   >
                     {tab.label}

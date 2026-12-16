@@ -159,9 +159,9 @@ export function EventDetailView({
         </div>
       )}
 
-      <article className="sl-panel p-6 space-y-5">
+      <article className="sl-panel p-6 sl-p-calendar-stack-md">
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sl-muted">
+          <div className="sl-p-calendar-inline-meta text-xs text-sl-muted">
             <span className="inline-flex items-center gap-1.5 font-medium text-sl-text">
               <span
                 className="sl-p-calendar-swatch-md"
@@ -198,7 +198,7 @@ export function EventDetailView({
           </h1>
         </div>
 
-        <dl className="grid grid-cols-1 gap-4 border-y border-sl-border py-4 sm:grid-cols-2 lg:grid-cols-3 text-sm">
+        <dl className="sl-p-calendar-meta-grid text-sm">
           <div>
             <dt className="text-xs text-sl-muted">Zeitraum ({event.timezone})</dt>
             <dd className="mt-1 font-medium text-sl-heading tabular-nums">

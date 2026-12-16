@@ -89,7 +89,7 @@ export function UpcomingEventsWidget({
                         {ev.title}
                       </span>
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-sl-muted tabular-nums">
+                    <div className="sl-p-calendar-inline-meta mt-0.5 text-xs text-sl-muted tabular-nums">
                       <span>{formatShortDateDe(ev.startsAt)}</span>
                       <span aria-hidden="true">·</span>
                       <span>{formatTimeRangeDe(ev.startsAt, ev.endsAt, ev.allDay)}</span>

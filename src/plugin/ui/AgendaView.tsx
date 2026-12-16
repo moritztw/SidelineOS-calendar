@@ -109,22 +109,22 @@ export function AgendaView({
   }, [expanded]);
 
   return (
-    <div className="space-y-5">
-      <div className="sl-panel p-4 space-y-3">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="relative flex-1 max-w-md">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sl-subtle" />
+    <div className="sl-p-calendar-stack-lg">
+      <div className="sl-panel p-4 sl-p-calendar-stack-sm">
+        <div className="sl-p-calendar-filter-top">
+          <div className="sl-p-calendar-search-wrap">
+            <Search className="sl-p-calendar-search-icon" aria-hidden="true" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Termine, Orte oder Beschreibungen filtern…"
-              className="sl-input pl-9"
+              className="sl-input sl-p-calendar-search-input"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1 rounded-lg bg-sl-surface-2 p-1">
+          <div className="sl-p-calendar-filter-controls">
+            <div className="sl-p-calendar-segmented">
               {(
                 [
                   { id: 'all', label: 'Alle' },
@@ -138,10 +138,8 @@ export function AgendaView({
                   key={cat.id}
                   type="button"
                   onClick={() => setCategoryFilter(cat.id)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    categoryFilter === cat.id
-                      ? 'bg-sl-surface text-sl-heading shadow-xs'
-                      : 'text-sl-muted hover:text-sl-heading'
+                  className={`sl-p-calendar-segmented-btn ${
+                    categoryFilter === cat.id ? 'sl-p-calendar-segmented-btn-active' : ''
                   }`}
                 >
                   {cat.label}
@@ -149,22 +147,22 @@ export function AgendaView({
               ))}
             </div>
 
-            <label className="inline-flex items-center gap-1.5 px-2 text-xs text-sl-muted cursor-pointer whitespace-nowrap">
+            <label className="sl-p-calendar-check-label sl-p-calendar-check-label-muted">
               <input
                 type="checkbox"
                 checked={showCancelled}
                 onChange={(e) => setShowCancelled(e.target.checked)}
                 className="h-3.5 w-3.5 rounded border-sl-border-strong"
               />
-              Abgesagte anzeigen
+              <span>Abgesagte anzeigen</span>
             </label>
           </div>
         </div>
 
         {scopeType === 'user' && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-sl-border pt-3">
+          <div className="sl-p-calendar-space-filters">
             <span className="text-xs font-medium text-sl-muted">Bereiche:</span>
-            <label className="inline-flex items-center gap-2 text-xs text-sl-text cursor-pointer">
+            <label className="sl-p-calendar-check-label">
               <input
                 type="checkbox"
                 checked={enabledSpaceFilterIds.has('personal')}
@@ -181,7 +179,7 @@ export function AgendaView({
             {memberSpaces.map((space) => (
               <label
                 key={space.spaceId}
-                className="inline-flex items-center gap-2 text-xs text-sl-text cursor-pointer"
+                className="sl-p-calendar-check-label"
               >
                 <input
                   type="checkbox"
@@ -222,11 +220,11 @@ export function AgendaView({
           )}
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="sl-p-calendar-stack-lg">
           {groupedByDay.map(([dayKey, group]) => {
             const isToday = dayKey === toLocalDateKey(new Date());
             return (
-              <section key={dayKey} className="space-y-2">
+              <section key={dayKey} className="sl-p-calendar-stack-sm">
                 <div className="flex items-baseline justify-between px-1">
                   <h3 className="text-sm font-semibold text-sl-heading">
                     {formatDayHeadingDe(group.date)}
@@ -239,7 +237,7 @@ export function AgendaView({
                   </span>
                 </div>
 
-                <div className="sl-panel divide-y divide-sl-border">
+                <div className="sl-panel overflow-hidden">
                   {group.items.map((occ) => {
                     const spaceInfo = resolveEventSpace(
                       occ.ownerScopeType,
@@ -251,14 +249,14 @@ export function AgendaView({
                     return (
                       <div
                         key={occ.occurrenceId}
-                        className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-sl-hover sm:flex-row sm:items-center sm:justify-between"
+                        className="sl-p-calendar-agenda-row"
                       >
                         <button
                           type="button"
                           onClick={() => onOpenEvent(occ.id)}
-                          className="flex min-w-0 flex-1 items-start gap-4 text-left cursor-pointer"
+                          className="sl-p-calendar-agenda-main"
                         >
-                          <div className="w-28 shrink-0 pt-0.5 font-mono text-xs text-sl-muted tabular-nums">
+                          <div className="sl-p-calendar-time-col font-mono text-xs text-sl-muted">
                             {formatTimeRangeDe(
                               occ.occurrenceStart,
                               occ.occurrenceEnd,
@@ -284,7 +282,7 @@ export function AgendaView({
                               </span>
                             </div>
 
-                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-sl-muted">
+                            <div className="sl-p-calendar-inline-meta mt-1 text-xs text-sl-muted">
                               <span>{spaceInfo.label}</span>
                               <span aria-hidden="true">·</span>
                               <span>{CATEGORY_LABELS_DE[occ.category]}</span>
@@ -329,7 +327,7 @@ export function AgendaView({
                           </div>
                         </button>
 
-                        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                        <div className="sl-p-calendar-header-actions shrink-0">
                           <button
                             type="button"
                             onClick={() => onExportEventIcs(occ)}

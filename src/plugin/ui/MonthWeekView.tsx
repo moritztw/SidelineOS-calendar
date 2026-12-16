@@ -157,7 +157,7 @@ export function MonthWeekView({
 
       {mode === 'month' ? (
         <div>
-          <div className="grid grid-cols-7 border-b border-sl-border bg-sl-surface-2 text-xs font-medium text-sl-muted">
+          <div className="sl-p-calendar-month-grid border-b border-sl-border bg-sl-surface-2 text-xs font-medium text-sl-muted">
             {WEEKDAY_HEADERS.map((label) => (
               <div key={label} className="px-3 py-2 text-left">
                 {label}
@@ -165,7 +165,7 @@ export function MonthWeekView({
             ))}
           </div>
 
-          <div className="grid grid-cols-7 divide-x divide-y divide-sl-border">
+          <div className="sl-p-calendar-month-grid">
             {monthDays.map((day) => {
               const key = toLocalDateKey(day);
               const isCurrentMonth = day.getMonth() === anchorDate.getMonth();
@@ -175,7 +175,7 @@ export function MonthWeekView({
               return (
                 <div
                   key={key}
-                  className={`sl-p-calendar-month-cell p-2 transition-colors ${
+                  className={`sl-p-calendar-month-cell transition-colors ${
                     isCurrentMonth ? 'bg-sl-surface' : 'bg-sl-canvas'
                   }`}
                 >

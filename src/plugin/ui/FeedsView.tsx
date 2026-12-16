@@ -124,14 +124,14 @@ export function FeedsView({
         {canManageFeeds && (
           <form
             onSubmit={handleCreate}
-            className="mt-5 flex flex-col gap-3 border-t border-sl-border pt-5 sm:flex-row"
+            className="sl-p-calendar-feed-form"
           >
             <input
               type="text"
               value={label}
               onChange={(e) => setLabel(e.target.value)}
               placeholder="Bezeichnung, z. B. Eltern-Kalender oder Trainerteam iPhone"
-              className="sl-input flex-1"
+              className="sl-input sl-p-calendar-feed-input"
             />
             <button type="submit" className="sl-btn-primary">
               <Plus className="h-4 w-4" />

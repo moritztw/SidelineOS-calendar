@@ -142,7 +142,7 @@ export function EventFormModal({
       aria-modal="true"
       aria-labelledby="event-modal-title"
     >
-      <div className="sl-panel w-full max-w-xl shadow-xl">
+      <div className="sl-panel sl-p-calendar-modal-dialog">
         <div className="flex items-center justify-between border-b border-sl-border px-6 py-4">
           <div>
             <h2 id="event-modal-title" className="text-base font-semibold text-sl-heading">
@@ -162,7 +162,7 @@ export function EventFormModal({
 
         <form
           onSubmit={handleSubmit}
-          className="overflow-y-auto p-6 space-y-4"
+          className="overflow-y-auto p-6 sl-p-calendar-stack-md"
           style={{ maxHeight: '80vh' }}
         >
           {displayError && (
@@ -185,19 +185,19 @@ export function EventFormModal({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="z. B. Mannschaftstraining · Pressing & Standards"
-              className="sl-input mt-1"
+              className="sl-input sl-p-calendar-field-input"
               required
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="sl-p-calendar-form-grid-3">
             <div>
               <label className="block text-xs font-medium text-sl-text">Datum</label>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="sl-input mt-1 tabular-nums"
+                className="sl-input sl-p-calendar-field-input tabular-nums"
                 required
               />
             </div>
@@ -209,7 +209,7 @@ export function EventFormModal({
                 value={startTime}
                 disabled={allDay}
                 onChange={(e) => setStartTime(e.target.value)}
-                className="sl-input mt-1 tabular-nums disabled:opacity-50"
+                className="sl-input sl-p-calendar-field-input tabular-nums disabled:opacity-50"
               />
             </div>
 
@@ -220,28 +220,28 @@ export function EventFormModal({
                 value={endTime}
                 disabled={allDay}
                 onChange={(e) => setEndTime(e.target.value)}
-                className="sl-input mt-1 tabular-nums disabled:opacity-50"
+                className="sl-input sl-p-calendar-field-input tabular-nums disabled:opacity-50"
               />
             </div>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-xs text-sl-text cursor-pointer">
+          <label className="sl-p-calendar-check-label">
             <input
               type="checkbox"
               checked={allDay}
               onChange={(e) => setAllDay(e.target.checked)}
               className="h-4 w-4 rounded border-sl-border-strong"
             />
-            Ganztägiger Termin (Europe/Berlin)
+            <span>Ganztägiger Termin (Europe/Berlin)</span>
           </label>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="sl-p-calendar-form-grid-2">
             <div>
               <label className="block text-xs font-medium text-sl-text">Kategorie</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value as CalendarEventCategory)}
-                className="sl-input mt-1"
+                className="sl-input sl-p-calendar-field-input"
               >
                 {(Object.keys(CATEGORY_LABELS_DE) as CalendarEventCategory[]).map((cat) => (
                   <option key={cat} value={cat}>
@@ -256,7 +256,7 @@ export function EventFormModal({
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as CalendarEventStatus)}
-                className="sl-input mt-1"
+                className="sl-input sl-p-calendar-field-input"
               >
                 {(Object.keys(STATUS_LABELS_DE) as CalendarEventStatus[]).map((st) => (
                   <option key={st} value={st}>
@@ -274,11 +274,11 @@ export function EventFormModal({
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               placeholder="z. B. Sportpark Nord · Kunstrasen B"
-              className="sl-input mt-1"
+              className="sl-input sl-p-calendar-field-input"
             />
           </div>
 
-          <div className="rounded-lg border border-sl-border bg-sl-surface-2 p-3.5 space-y-3">
+          <div className="rounded-lg border border-sl-border bg-sl-surface-2 p-3.5 sl-p-calendar-stack-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-medium text-sl-text">Wiederholung</label>
               <select
@@ -295,7 +295,7 @@ export function EventFormModal({
             </div>
 
             {freq === 'WEEKLY' && (
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="sl-p-calendar-header-actions">
                 {WEEKDAYS.map((wd) => {
                   const active = byDay.includes(wd.code);
                   return (
@@ -303,10 +303,8 @@ export function EventFormModal({
                       key={wd.code}
                       type="button"
                       onClick={() => toggleDay(wd.code)}
-                      className={`h-8 w-9 rounded-md border text-xs font-medium transition-colors cursor-pointer ${
-                        active
-                          ? 'border-sl-accent bg-sl-accent text-sl-accent-contrast'
-                          : 'border-sl-border-strong bg-sl-surface text-sl-text hover:bg-sl-hover'
+                      className={`sl-p-calendar-weekday-btn ${
+                        active ? 'sl-p-calendar-weekday-btn-active' : ''
                       }`}
                     >
                       {wd.label}
@@ -339,11 +337,11 @@ export function EventFormModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Hinweise zu Treffpunkt, Ausrüstung oder Ablauf..."
-              className="sl-input mt-1"
+              className="sl-input sl-p-calendar-field-input"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2.5 border-t border-sl-border pt-4">
+          <div className="sl-p-calendar-header-actions justify-end border-t border-sl-border pt-4">
             <button type="button" onClick={onClose} className="sl-btn-secondary">
               Abbrechen
             </button>
