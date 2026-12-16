@@ -141,14 +141,18 @@ export function EventFormModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="event-modal-title"
+      onClick={onClose}
     >
-      <div className="sl-panel sl-p-calendar-modal-dialog">
-        <div className="flex items-center justify-between border-b border-sl-border px-6 py-4">
+      <div
+        className="sl-p-calendar-modal-dialog"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sl-p-calendar-modal-header">
           <div>
             <h2 id="event-modal-title" className="text-base font-semibold text-sl-heading">
               {initialEvent ? 'Termin bearbeiten' : 'Neuen Termin erstellen'}
             </h2>
-            <p className="text-xs text-sl-muted">Kalender: {scopeLabel}</p>
+            <p className="mt-0.5 text-xs text-sl-muted">Kalender: {scopeLabel}</p>
           </div>
           <button
             type="button"
@@ -160,188 +164,178 @@ export function EventFormModal({
           </button>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="overflow-y-auto p-6 sl-p-calendar-stack-md"
-          style={{ maxHeight: '80vh' }}
-        >
-          {displayError && (
-            <div
-              className="rounded-lg border px-3.5 py-2.5 text-xs font-medium"
-              style={{
-                borderColor: 'var(--sl-danger, #dc2626)',
-                backgroundColor: 'var(--sl-danger-soft, #fef2f2)',
-                color: 'var(--sl-danger, #b91c1c)',
-              }}
-            >
-              {displayError}
-            </div>
-          )}
+        <form onSubmit={handleSubmit} className="sl-p-calendar-modal-form">
+          <div className="sl-p-calendar-modal-body">
+            {displayError && (
+              <div className="sl-p-calendar-alert sl-p-calendar-alert-danger font-medium">
+                {displayError}
+              </div>
+            )}
 
-          <div>
-            <label className="block text-xs font-medium text-sl-text">Titel</label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="z. B. Mannschaftstraining · Pressing & Standards"
-              className="sl-input sl-p-calendar-field-input"
-              required
-            />
-          </div>
-
-          <div className="sl-p-calendar-form-grid-3">
             <div>
-              <label className="block text-xs font-medium text-sl-text">Datum</label>
+              <label className="sl-p-calendar-label">Titel</label>
               <input
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="sl-input sl-p-calendar-field-input tabular-nums"
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="z. B. Mannschaftstraining · Pressing & Standards"
+                className="sl-input sl-p-calendar-field-input"
                 required
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-sl-text">Beginn</label>
-              <input
-                type="time"
-                value={startTime}
-                disabled={allDay}
-                onChange={(e) => setStartTime(e.target.value)}
-                className="sl-input sl-p-calendar-field-input tabular-nums disabled:opacity-50"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-sl-text">Ende</label>
-              <input
-                type="time"
-                value={endTime}
-                disabled={allDay}
-                onChange={(e) => setEndTime(e.target.value)}
-                className="sl-input sl-p-calendar-field-input tabular-nums disabled:opacity-50"
-              />
-            </div>
-          </div>
-
-          <label className="sl-p-calendar-check-label">
-            <input
-              type="checkbox"
-              checked={allDay}
-              onChange={(e) => setAllDay(e.target.checked)}
-              className="h-4 w-4 rounded border-sl-border-strong"
-            />
-            <span>Ganztägiger Termin (Europe/Berlin)</span>
-          </label>
-
-          <div className="sl-p-calendar-form-grid-2">
-            <div>
-              <label className="block text-xs font-medium text-sl-text">Kategorie</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as CalendarEventCategory)}
-                className="sl-input sl-p-calendar-field-input"
-              >
-                {(Object.keys(CATEGORY_LABELS_DE) as CalendarEventCategory[]).map((cat) => (
-                  <option key={cat} value={cat}>
-                    {CATEGORY_LABELS_DE[cat]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-sl-text">Status</label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as CalendarEventStatus)}
-                className="sl-input sl-p-calendar-field-input"
-              >
-                {(Object.keys(STATUS_LABELS_DE) as CalendarEventStatus[]).map((st) => (
-                  <option key={st} value={st}>
-                    {STATUS_LABELS_DE[st]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-sl-text">Ort</label>
-            <input
-              type="text"
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-              placeholder="z. B. Sportpark Nord · Kunstrasen B"
-              className="sl-input sl-p-calendar-field-input"
-            />
-          </div>
-
-          <div className="rounded-lg border border-sl-border bg-sl-surface-2 p-3.5 sl-p-calendar-stack-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-medium text-sl-text">Wiederholung</label>
-              <select
-                value={freq}
-                onChange={(e) => setFreq(e.target.value as RecurrenceFrequency | 'NONE')}
-                className="sl-input py-1 text-xs"
-                style={{ width: 'auto' }}
-              >
-                <option value="NONE">Einmalig</option>
-                <option value="DAILY">Täglich</option>
-                <option value="WEEKLY">Wöchentlich</option>
-                <option value="MONTHLY">Monatlich</option>
-              </select>
-            </div>
-
-            {freq === 'WEEKLY' && (
-              <div className="sl-p-calendar-header-actions">
-                {WEEKDAYS.map((wd) => {
-                  const active = byDay.includes(wd.code);
-                  return (
-                    <button
-                      key={wd.code}
-                      type="button"
-                      onClick={() => toggleDay(wd.code)}
-                      className={`sl-p-calendar-weekday-btn ${
-                        active ? 'sl-p-calendar-weekday-btn-active' : ''
-                      }`}
-                    >
-                      {wd.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {freq !== 'NONE' && (
-              <div className="flex items-center gap-3 text-xs text-sl-muted">
-                <span>Anzahl Termine:</span>
+            <div className="sl-p-calendar-form-grid-3">
+              <div>
+                <label className="sl-p-calendar-label">Datum</label>
                 <input
-                  type="number"
-                  min={2}
-                  max={52}
-                  value={count}
-                  onChange={(e) => setCount(Math.max(2, Number(e.target.value) || 2))}
-                  className="sl-input py-1 text-xs tabular-nums"
-                  style={{ width: '5rem' }}
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="sl-input sl-p-calendar-field-input tabular-nums"
+                  required
                 />
               </div>
-            )}
+
+              <div>
+                <label className="sl-p-calendar-label">Beginn</label>
+                <input
+                  type="time"
+                  value={startTime}
+                  disabled={allDay}
+                  onChange={(e) => setStartTime(e.target.value)}
+                  className="sl-input sl-p-calendar-field-input tabular-nums disabled:opacity-50"
+                />
+              </div>
+
+              <div>
+                <label className="sl-p-calendar-label">Ende</label>
+                <input
+                  type="time"
+                  value={endTime}
+                  disabled={allDay}
+                  onChange={(e) => setEndTime(e.target.value)}
+                  className="sl-input sl-p-calendar-field-input tabular-nums disabled:opacity-50"
+                />
+              </div>
+            </div>
+
+            <label className="sl-p-calendar-check-label">
+              <input
+                type="checkbox"
+                checked={allDay}
+                onChange={(e) => setAllDay(e.target.checked)}
+                className="h-4 w-4 rounded border-sl-border-strong"
+              />
+              <span>Ganztägiger Termin (Europe/Berlin)</span>
+            </label>
+
+            <div className="sl-p-calendar-form-grid-2">
+              <div>
+                <label className="sl-p-calendar-label">Kategorie</label>
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as CalendarEventCategory)}
+                  className="sl-input sl-p-calendar-field-input"
+                >
+                  {(Object.keys(CATEGORY_LABELS_DE) as CalendarEventCategory[]).map((cat) => (
+                    <option key={cat} value={cat}>
+                      {CATEGORY_LABELS_DE[cat]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="sl-p-calendar-label">Status</label>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as CalendarEventStatus)}
+                  className="sl-input sl-p-calendar-field-input"
+                >
+                  {(Object.keys(STATUS_LABELS_DE) as CalendarEventStatus[]).map((st) => (
+                    <option key={st} value={st}>
+                      {STATUS_LABELS_DE[st]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="sl-p-calendar-label">Ort</label>
+              <input
+                type="text"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="z. B. Sportpark Nord · Kunstrasen B"
+                className="sl-input sl-p-calendar-field-input"
+              />
+            </div>
+
+            <div className="sl-p-calendar-recurrence-box">
+              <div className="sl-p-calendar-recurrence-row">
+                <label className="text-xs font-medium text-sl-text">Wiederholung</label>
+                <select
+                  value={freq}
+                  onChange={(e) => setFreq(e.target.value as RecurrenceFrequency | 'NONE')}
+                  className="sl-input sl-p-calendar-select-auto text-xs"
+                >
+                  <option value="NONE">Einmalig</option>
+                  <option value="DAILY">Täglich</option>
+                  <option value="WEEKLY">Wöchentlich</option>
+                  <option value="MONTHLY">Monatlich</option>
+                </select>
+              </div>
+
+              {freq === 'WEEKLY' && (
+                <div className="sl-p-calendar-header-actions">
+                  {WEEKDAYS.map((wd) => {
+                    const active = byDay.includes(wd.code);
+                    return (
+                      <button
+                        key={wd.code}
+                        type="button"
+                        onClick={() => toggleDay(wd.code)}
+                        className={`sl-p-calendar-weekday-btn ${
+                          active ? 'sl-p-calendar-weekday-btn-active' : ''
+                        }`}
+                      >
+                        {wd.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {freq !== 'NONE' && (
+                <div className="sl-p-calendar-header-actions text-xs text-sl-muted">
+                  <span>Anzahl Termine:</span>
+                  <input
+                    type="number"
+                    min={2}
+                    max={52}
+                    value={count}
+                    onChange={(e) => setCount(Math.max(2, Number(e.target.value) || 2))}
+                    className="sl-input py-1 text-xs tabular-nums"
+                    style={{ width: '5rem' }}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="sl-p-calendar-label">Beschreibung</label>
+              <textarea
+                rows={3}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Hinweise zu Treffpunkt, Ausrüstung oder Ablauf..."
+                className="sl-input sl-p-calendar-field-input"
+              />
+            </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-medium text-sl-text">Beschreibung</label>
-            <textarea
-              rows={3}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Hinweise zu Treffpunkt, Ausrüstung oder Ablauf..."
-              className="sl-input sl-p-calendar-field-input"
-            />
-          </div>
-
-          <div className="sl-p-calendar-header-actions justify-end border-t border-sl-border pt-4">
+          <div className="sl-p-calendar-modal-footer">
             <button type="button" onClick={onClose} className="sl-btn-secondary">
               Abbrechen
             </button>

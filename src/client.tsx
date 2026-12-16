@@ -41,16 +41,34 @@ async function pluginFetch(
   init?: RequestInit,
 ): Promise<Response> {
   const normalized = subPath.startsWith('/') ? subPath : `/${subPath}`;
+  const headers: Record<string, string> = {};
+  if (init?.headers instanceof Headers) {
+    init.headers.forEach((value, key) => {
+      headers[key] = value;
+    });
+  } else if (Array.isArray(init?.headers)) {
+    for (const [key, value] of init.headers) {
+      headers[key] = value;
+    }
+  } else if (init?.headers) {
+    Object.assign(headers, init.headers);
+  }
+  const hasContentType = Object.keys(headers).some(
+    (k) => k.toLowerCase() === 'content-type',
+  );
+  if (typeof init?.body === 'string' && !hasContentType) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const requestInit: RequestInit = {
+    ...init,
+    headers,
+  };
   if (typeof ctx.apiFetch === 'function') {
-    return ctx.apiFetch(normalized, init);
+    return ctx.apiFetch(normalized, requestInit);
   }
   return fetch(`${getApiBasePath(ctx)}${normalized}`, {
     credentials: 'include',
-    ...init,
-    headers: {
-      'content-type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
+    ...requestInit,
   });
 }
 
@@ -489,33 +507,19 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
       )}
 
       {writeBlockedReason && localView !== 'detail' && (
-        <div className="rounded-lg border border-sl-border bg-sl-surface-2 px-4 py-2.5 text-xs text-sl-text">
+        <div className="sl-p-calendar-alert">
           {writeBlockedReason}
         </div>
       )}
 
       {errorMessage && (
-        <div
-          className="rounded-lg border px-4 py-2.5 text-xs"
-          style={{
-            borderColor: 'var(--sl-danger, #dc2626)',
-            backgroundColor: 'var(--sl-danger-soft, #fef2f2)',
-            color: 'var(--sl-danger, #b91c1c)',
-          }}
-        >
+        <div className="sl-p-calendar-alert sl-p-calendar-alert-danger">
           {errorMessage}
         </div>
       )}
 
       {statusNotice && (
-        <div
-          className="rounded-lg border px-4 py-2.5 text-xs"
-          style={{
-            borderColor: 'var(--sl-success, #16a34a)',
-            backgroundColor: 'var(--sl-success-soft, #f0fdf4)',
-            color: 'var(--sl-success, #15803d)',
-          }}
-        >
+        <div className="sl-p-calendar-alert sl-p-calendar-alert-success">
           {statusNotice}
         </div>
       )}

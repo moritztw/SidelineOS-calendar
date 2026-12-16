@@ -154,7 +154,7 @@ export function EventDetailView({
       </div>
 
       {writeBlockedReason && (
-        <div className="rounded-lg border border-sl-border bg-sl-surface-2 px-4 py-2.5 text-xs text-sl-text">
+        <div className="sl-p-calendar-alert">
           {writeBlockedReason}
         </div>
       )}

@@ -73,32 +73,19 @@ export function FeedsView({
         </div>
 
         {manageBlockedReason && (
-          <div className="mt-4 rounded-lg border border-sl-border bg-sl-surface-2 px-3.5 py-2.5 text-xs text-sl-text">
+          <div className="sl-p-calendar-alert mt-4">
             {manageBlockedReason}
           </div>
         )}
 
         {error && (
-          <div
-            className="mt-4 rounded-lg border px-3.5 py-2.5 text-xs"
-            style={{
-              borderColor: 'var(--sl-danger, #dc2626)',
-              backgroundColor: 'var(--sl-danger-soft, #fef2f2)',
-              color: 'var(--sl-danger, #b91c1c)',
-            }}
-          >
+          <div className="sl-p-calendar-alert sl-p-calendar-alert-danger mt-4">
             {error}
           </div>
         )}
 
         {newlyCreatedUrl && (
-          <div
-            className="mt-4 rounded-lg border p-4 space-y-2"
-            style={{
-              borderColor: 'var(--sl-success, #16a34a)',
-              backgroundColor: 'var(--sl-success-soft, #f0fdf4)',
-            }}
-          >
+          <div className="sl-p-calendar-alert sl-p-calendar-alert-success mt-4 space-y-2">
             <div
               className="text-xs font-semibold"
               style={{ color: 'var(--sl-success, #15803d)' }}

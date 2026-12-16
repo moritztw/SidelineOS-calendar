@@ -106,6 +106,35 @@ function getQueryParam(
   return value;
 }
 
+function parseJsonBody(raw: unknown): Record<string, unknown> {
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+  if (raw instanceof Uint8Array) {
+    try {
+      const text = new TextDecoder().decode(raw);
+      const parsed = JSON.parse(text) as unknown;
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+  if (typeof raw === 'object' && !Array.isArray(raw)) {
+    return raw as Record<string, unknown>;
+  }
+  return {};
+}
+
 function jsonResponse(status: number, body: unknown): PluginHttpResponse {
   return {
     status,
@@ -239,7 +268,7 @@ const calendarBackendPlugin = definiereBackendPlugin({
       // POST /events
       if (method === 'POST' && (path === '' || path === 'events')) {
         assertCanWriteEvents(permCtx);
-        const body = (req.body ?? {}) as Record<string, unknown>;
+        const body = parseJsonBody(req.body);
         const title = String(body.title ?? '').trim();
         const startsAt = String(body.startsAt ?? '');
         const endsAt = String(body.endsAt ?? '');
@@ -315,7 +344,7 @@ const calendarBackendPlugin = definiereBackendPlugin({
       // POST /feeds
       if (method === 'POST' && path === 'feeds') {
         assertCanManageFeeds(permCtx);
-        const body = (req.body ?? {}) as Record<string, unknown>;
+        const body = parseJsonBody(req.body);
         const label =
           typeof body.label === 'string' && body.label.trim()
             ? body.label.trim()
@@ -375,7 +404,7 @@ const calendarBackendPlugin = definiereBackendPlugin({
         // POST /events/:id/cancel
         if (method === 'POST' && action === 'cancel') {
           assertCanWriteEvents(permCtx);
-          const body = (req.body ?? {}) as Record<string, unknown>;
+          const body = parseJsonBody(req.body);
           const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
           const cancelled = await repo.updateEvent(eventId, scopeType, scopeId, {
             status: 'CANCELLED',
@@ -401,7 +430,7 @@ const calendarBackendPlugin = definiereBackendPlugin({
         // POST /events/:id/grants | DELETE /events/:id/grants
         if (action === 'grants' && ctx.grants) {
           assertCanWriteEvents(permCtx);
-          const body = (req.body ?? {}) as Record<string, unknown>;
+          const body = parseJsonBody(req.body);
           const grantee = String(body.grantee ?? '') as PrincipalRef;
           if (!grantee) {
             return jsonResponse(400, { fehler: 'grantee (PrincipalRef) erforderlich.' });
@@ -442,7 +471,7 @@ const calendarBackendPlugin = definiereBackendPlugin({
         // PATCH / PUT /events/:id
         if ((method === 'PATCH' || method === 'PUT') && action === '') {
           assertCanWriteEvents(permCtx);
-          const body = (req.body ?? {}) as Record<string, unknown>;
+          const body = parseJsonBody(req.body);
           const updated = await repo.updateEvent(eventId, scopeType, scopeId, {
             ...(typeof body.title === 'string' ? { title: body.title } : {}),
             ...(typeof body.description === 'string'
