@@ -540,7 +540,7 @@ export function CoreEntitySlotsHost({
               })}
             </div>
             <span className="pb-2 text-xs text-slate-400">
-              Angedockte Module · ui:entity-slot
+              Anhänge
             </span>
           </div>
 

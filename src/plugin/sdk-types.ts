@@ -322,6 +322,9 @@ export interface EntitySlotEventMeta {
 export interface RenderEntitySlotsParams {
   entityType: 'event' | string;
   entityUri: string;
+  entityId?: string;
+  entityTitle?: string;
+  spaceId?: string | null;
   entityMeta?: EntitySlotEventMeta | Record<string, unknown>;
   placement?: 'card' | 'tab';
 }

@@ -80,9 +80,15 @@ export function EventDetailView({
     window.setTimeout(() => setCopiedUri(false), 1800);
   };
 
+  const eventSpaceId =
+    event.ownerScopeType === 'space' ? event.ownerScopeId : null;
+
   const renderedSlots = renderEntitySlots({
     entityType: 'event',
     entityUri,
+    entityId: event.id,
+    entityTitle: event.title,
+    spaceId: eventSpaceId,
     entityMeta: {
       eventId: event.id,
       title: event.title,
@@ -90,7 +96,7 @@ export function EventDetailView({
       endsAt: event.endsAt,
       location: event.location,
       status: event.status,
-      spaceId: event.ownerScopeType === 'space' ? event.ownerScopeId : null,
+      spaceId: eventSpaceId,
       category: event.category,
       allDay: event.allDay,
     },
