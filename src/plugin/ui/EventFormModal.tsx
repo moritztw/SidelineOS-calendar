@@ -5,22 +5,29 @@ import type {
   CalendarEventCategory,
   CalendarEventStatus,
   CreateCalendarEventInput,
+  SeriesMutationScope,
 } from '../sdk-types';
 import {
   buildRRule,
+  formatRRuleHumanDe,
   parseRRule,
   type RecurrenceFrequency,
 } from '../backend/rrule';
 import { CATEGORY_LABELS_DE, STATUS_LABELS_DE } from './formatters';
+
+export type EventFormSubmitPayload = Omit<
+  CreateCalendarEventInput,
+  'ownerScopeType' | 'ownerScopeId'
+> & {
+  applyToSeries?: SeriesMutationScope;
+};
 
 interface EventFormModalProps {
   initialEvent?: CalendarEvent | null;
   defaultDateIso?: string;
   scopeLabel: string;
   onClose: () => void;
-  onSubmit: (
-    payload: Omit<CreateCalendarEventInput, 'ownerScopeType' | 'ownerScopeId'>,
-  ) => void;
+  onSubmit: (payload: EventFormSubmitPayload) => void;
   errorMessage?: string | null;
 }
 
@@ -60,6 +67,9 @@ export function EventFormModal({
     new Date(new Date(baseDateIso).getTime() + 90 * 60 * 1000).toISOString();
 
   const existingRule = parseRRule(initialEvent?.rrule);
+  const isEditingSeriesOccurrence = Boolean(
+    initialEvent && (initialEvent.rrule || initialEvent.recurrenceParentId),
+  );
 
   const [title, setTitle] = useState(initialEvent?.title ?? '');
   const [date, setDate] = useState(toDateInputValue(baseDateIso));
@@ -84,6 +94,7 @@ export function EventFormModal({
   );
   const [byDay, setByDay] = useState<string[]>(existingRule?.byDay ?? ['TU', 'TH']);
   const [count, setCount] = useState<number>(existingRule?.count ?? 8);
+  const [applyToSeries, setApplyToSeries] = useState<SeriesMutationScope>('single');
   const [localError, setLocalError] = useState<string | null>(null);
 
   const toggleDay = (code: string) => {
@@ -113,11 +124,13 @@ export function EventFormModal({
       return;
     }
 
-    const rrule = buildRRule({
-      freq,
-      byDay: freq === 'WEEKLY' ? byDay : undefined,
-      count: freq !== 'NONE' ? count : undefined,
-    });
+    const rrule = isEditingSeriesOccurrence
+      ? initialEvent?.rrule ?? null
+      : buildRRule({
+          freq,
+          byDay: freq === 'WEEKLY' ? byDay : undefined,
+          count: freq !== 'NONE' ? count : undefined,
+        });
 
     onSubmit({
       title: title.trim(),
@@ -130,6 +143,7 @@ export function EventFormModal({
       timezone: 'Europe/Berlin',
       rrule,
       status,
+      ...(isEditingSeriesOccurrence ? { applyToSeries } : {}),
     });
   };
 
@@ -272,55 +286,101 @@ export function EventFormModal({
               />
             </div>
 
-            <div className="sl-p-calendar-recurrence-box">
-              <div className="sl-p-calendar-recurrence-row">
-                <label className="text-xs font-medium text-sl-text">Wiederholung</label>
-                <select
-                  value={freq}
-                  onChange={(e) => setFreq(e.target.value as RecurrenceFrequency | 'NONE')}
-                  className="sl-input sl-p-calendar-select-auto text-xs"
-                >
-                  <option value="NONE">Einmalig</option>
-                  <option value="DAILY">Täglich</option>
-                  <option value="WEEKLY">Wöchentlich</option>
-                  <option value="MONTHLY">Monatlich</option>
-                </select>
+            {isEditingSeriesOccurrence ? (
+              <div className="sl-p-calendar-recurrence-box">
+                <div className="sl-p-calendar-recurrence-row">
+                  <span className="text-xs font-medium text-sl-text">
+                    Änderung anwenden auf
+                  </span>
+                  <span className="text-xs text-sl-muted">
+                    Serie: {formatRRuleHumanDe(initialEvent?.rrule)}
+                  </span>
+                </div>
+                <div className="sl-p-calendar-series-scope-list">
+                  {(
+                    [
+                      {
+                        id: 'single',
+                        label: 'Nur diesen Einzeltermin (Status, Zeit & Ort unabhängig)',
+                      },
+                      {
+                        id: 'future',
+                        label: 'Diesen und alle zukünftigen Termine der Serie',
+                      },
+                      {
+                        id: 'all',
+                        label: 'Alle Termine der Serie',
+                      },
+                    ] as const
+                  ).map((opt) => (
+                    <label
+                      key={opt.id}
+                      className="sl-p-calendar-series-scope-option"
+                    >
+                      <input
+                        type="radio"
+                        name="series-edit-scope"
+                        value={opt.id}
+                        checked={applyToSeries === opt.id}
+                        onChange={() => setApplyToSeries(opt.id)}
+                        className="mt-0.5 h-3.5 w-3.5"
+                      />
+                      <span>{opt.label}</span>
+                    </label>
+                  ))}
+                </div>
               </div>
-
-              {freq === 'WEEKLY' && (
-                <div className="sl-p-calendar-header-actions">
-                  {WEEKDAYS.map((wd) => {
-                    const active = byDay.includes(wd.code);
-                    return (
-                      <button
-                        key={wd.code}
-                        type="button"
-                        onClick={() => toggleDay(wd.code)}
-                        className={`sl-p-calendar-weekday-btn ${
-                          active ? 'sl-p-calendar-weekday-btn-active' : ''
-                        }`}
-                      >
-                        {wd.label}
-                      </button>
-                    );
-                  })}
+            ) : (
+              <div className="sl-p-calendar-recurrence-box">
+                <div className="sl-p-calendar-recurrence-row">
+                  <label className="text-xs font-medium text-sl-text">Wiederholung</label>
+                  <select
+                    value={freq}
+                    onChange={(e) => setFreq(e.target.value as RecurrenceFrequency | 'NONE')}
+                    className="sl-input sl-p-calendar-select-auto text-xs"
+                  >
+                    <option value="NONE">Einmalig</option>
+                    <option value="DAILY">Täglich</option>
+                    <option value="WEEKLY">Wöchentlich</option>
+                    <option value="MONTHLY">Monatlich</option>
+                  </select>
                 </div>
-              )}
 
-              {freq !== 'NONE' && (
-                <div className="sl-p-calendar-header-actions text-xs text-sl-muted">
-                  <span>Anzahl Termine:</span>
-                  <input
-                    type="number"
-                    min={2}
-                    max={52}
-                    value={count}
-                    onChange={(e) => setCount(Math.max(2, Number(e.target.value) || 2))}
-                    className="sl-input sl-p-calendar-number-input tabular-nums"
-                  />
-                </div>
-              )}
-            </div>
+                {freq === 'WEEKLY' && (
+                  <div className="sl-p-calendar-header-actions">
+                    {WEEKDAYS.map((wd) => {
+                      const active = byDay.includes(wd.code);
+                      return (
+                        <button
+                          key={wd.code}
+                          type="button"
+                          onClick={() => toggleDay(wd.code)}
+                          className={`sl-p-calendar-weekday-btn ${
+                            active ? 'sl-p-calendar-weekday-btn-active' : ''
+                          }`}
+                        >
+                          {wd.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {freq !== 'NONE' && (
+                  <div className="sl-p-calendar-header-actions text-xs text-sl-muted">
+                    <span>Anzahl Einzeltermine:</span>
+                    <input
+                      type="number"
+                      min={2}
+                      max={52}
+                      value={count}
+                      onChange={(e) => setCount(Math.max(2, Number(e.target.value) || 2))}
+                      className="sl-input sl-p-calendar-number-input tabular-nums"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
             <div>
               <label className="sl-p-calendar-label">Beschreibung</label>

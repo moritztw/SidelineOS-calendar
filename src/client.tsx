@@ -5,13 +5,13 @@ import manifest from './plugin/manifest';
 import {
   definierePlugin,
   type CalendarEvent,
-  type CreateCalendarEventInput,
   type GrantRecord,
   type PluginAnsichtProps,
   type PluginEntityEmbedProps,
   type PluginLaufzeitKontext,
   type ResourceGrantRecord,
   type ScopeTyp,
+  type SeriesMutationScope,
 } from './plugin/sdk-types';
 import {
   canManageFeeds,
@@ -24,7 +24,10 @@ import { MonthWeekView } from './plugin/ui/MonthWeekView';
 import { EventDetailView } from './plugin/ui/EventDetailView';
 import { FeedsView } from './plugin/ui/FeedsView';
 import { CalendarEntityEmbed } from './plugin/ui/CalendarEntityEmbed';
-import { EventFormModal } from './plugin/ui/EventFormModal';
+import {
+  EventFormModal,
+  type EventFormSubmitPayload,
+} from './plugin/ui/EventFormModal';
 import { LIFECYCLE_LABELS_DE, ROLE_LABELS_DE } from './plugin/ui/formatters';
 
 function getApiBasePath(ctx: PluginLaufzeitKontext): string {
@@ -302,9 +305,7 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
     });
   };
 
-  const handleSaveEvent = async (
-    payload: Omit<CreateCalendarEventInput, 'ownerScopeType' | 'ownerScopeId'>,
-  ) => {
+  const handleSaveEvent = async (payload: EventFormSubmitPayload) => {
     try {
       const editing = formModal.editingEvent;
       const res = await pluginFetch(
@@ -317,6 +318,8 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
       );
       const data = (await res.json().catch(() => ({}))) as {
         event?: CalendarEvent;
+        seriesCount?: number;
+        affectedCount?: number;
         fehler?: string;
       };
       if (!res.ok || !data.event) {
@@ -324,7 +327,19 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
       }
       setFormModal({ open: false, editingEvent: null, error: null });
       await loadData();
-      setStatusNotice(editing ? 'Termin aktualisiert.' : 'Termin erstellt.');
+      if (editing) {
+        setStatusNotice(
+          data.affectedCount && data.affectedCount > 1
+            ? `${data.affectedCount} Termine der Serie aktualisiert.`
+            : 'Termin aktualisiert.',
+        );
+      } else {
+        setStatusNotice(
+          data.seriesCount && data.seriesCount > 1
+            ? `Terminserie mit ${data.seriesCount} Einzelterminen erstellt.`
+            : 'Termin erstellt.',
+        );
+      }
       handleOpenEvent(data.event.id);
     } catch (err) {
       setFormModal((prev) => ({
@@ -334,30 +349,40 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
     }
   };
 
-  const handleCancelEvent = async () => {
+  const handleCancelEvent = async (scope: SeriesMutationScope = 'single') => {
     if (!selectedEvent) return;
     const res = await pluginFetch(
       ctx,
       `/events/${encodeURIComponent(selectedEvent.id)}/cancel`,
-      { method: 'POST', body: JSON.stringify({}) },
+      { method: 'POST', body: JSON.stringify({ applyToSeries: scope }) },
     );
     if (res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { affectedCount?: number };
       await loadData();
-      setStatusNotice('Termin abgesagt.');
+      setStatusNotice(
+        data.affectedCount && data.affectedCount > 1
+          ? `${data.affectedCount} Termine der Serie abgesagt.`
+          : 'Termin abgesagt.',
+      );
     }
   };
 
-  const handleDeleteEvent = async () => {
+  const handleDeleteEvent = async (scope: SeriesMutationScope = 'single') => {
     if (!selectedEvent) return;
     const res = await pluginFetch(
       ctx,
-      `/events/${encodeURIComponent(selectedEvent.id)}`,
+      `/events/${encodeURIComponent(selectedEvent.id)}?scope=${encodeURIComponent(scope)}`,
       { method: 'DELETE' },
     );
     if (res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { deletedCount?: number };
       await loadData();
       navigateView('agenda');
-      setStatusNotice('Termin entfernt.');
+      setStatusNotice(
+        data.deletedCount && data.deletedCount > 1
+          ? `${data.deletedCount} Termine der Serie entfernt.`
+          : 'Termin entfernt.',
+      );
     }
   };
 
@@ -624,8 +649,8 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
                   error: null,
                 })
               }
-              onCancelEvent={() => void handleCancelEvent()}
-              onDeleteEvent={() => void handleDeleteEvent()}
+              onCancelEvent={(scope) => void handleCancelEvent(scope)}
+              onDeleteEvent={(scope) => void handleDeleteEvent(scope)}
               onExportIcs={() =>
                 void triggerDownloadFromEndpoint(
                   `/events/${encodeURIComponent(selectedEvent.id)}/export.ics`,

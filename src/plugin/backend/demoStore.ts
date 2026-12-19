@@ -7,12 +7,14 @@ import type {
   MemberSpaceContext,
   PluginScopeType,
   SearchEntityResult,
+  SeriesMutationScope,
   UpdateCalendarEventInput,
 } from '../sdk-types';
 import {
   generateSecureFeedToken,
   serializeEventsToIcs,
 } from './ical';
+import { generateSeriesOccurrenceDates } from './rrule';
 import {
   assertCanManageFeeds,
   assertCanWriteEvents,
@@ -286,12 +288,40 @@ export interface LocalCalendarStoreState {
 
 const STORAGE_KEY = 'sidelineos_calendar_plugin_v1';
 
+function materializeLocalEventsList(events: CalendarEvent[]): CalendarEvent[] {
+  const result: CalendarEvent[] = [];
+  for (const ev of events) {
+    if (ev.rrule && !ev.recurrenceParentId && !ev.seriesMaterialized) {
+      const windows = generateSeriesOccurrenceDates(ev.startsAt, ev.endsAt, ev.rrule);
+      result.push({
+        ...ev,
+        startsAt: windows[0].startsAt,
+        endsAt: windows[0].endsAt,
+        seriesMaterialized: true,
+      });
+      for (let i = 1; i < windows.length; i += 1) {
+        result.push({
+          ...ev,
+          id: `${ev.id}_occ_${i + 1}`,
+          startsAt: windows[i].startsAt,
+          endsAt: windows[i].endsAt,
+          recurrenceParentId: ev.id,
+          seriesMaterialized: true,
+        });
+      }
+    } else {
+      result.push(ev);
+    }
+  }
+  return result;
+}
+
 export function loadLocalCalendarState(): LocalCalendarStoreState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       return {
-        events: createSeedEvents(),
+        events: materializeLocalEventsList(createSeedEvents()),
         feeds: createSeedFeeds(),
         grants: createSeedGrants(),
       };
@@ -299,19 +329,19 @@ export function loadLocalCalendarState(): LocalCalendarStoreState {
     const parsed = JSON.parse(raw) as Partial<LocalCalendarStoreState>;
     if (!Array.isArray(parsed.events) || parsed.events.length === 0) {
       return {
-        events: createSeedEvents(),
+        events: materializeLocalEventsList(createSeedEvents()),
         feeds: createSeedFeeds(),
         grants: createSeedGrants(),
       };
     }
     return {
-      events: parsed.events,
+      events: materializeLocalEventsList(parsed.events),
       feeds: Array.isArray(parsed.feeds) ? parsed.feeds : createSeedFeeds(),
       grants: Array.isArray(parsed.grants) ? parsed.grants : createSeedGrants(),
     };
   } catch {
     return {
-      events: createSeedEvents(),
+      events: materializeLocalEventsList(createSeedEvents()),
       feeds: createSeedFeeds(),
       grants: createSeedGrants(),
     };
@@ -425,35 +455,48 @@ export async function createLocalFeedWithGuard(
   };
 }
 
-export function createLocalEventWithGuard(
+export function createLocalEventSeriesWithGuard(
   permCtx: PermissionCheckContext,
   input: Omit<CreateCalendarEventInput, 'ownerScopeType' | 'ownerScopeId'>,
-): CalendarEvent {
+): CalendarEvent[] {
   assertCanWriteEvents(permCtx);
   if (new Date(input.endsAt).getTime() < new Date(input.startsAt).getTime()) {
     throw new Error('Endzeitpunkt muss nach dem Startzeitpunkt liegen.');
   }
   const nowIso = new Date().toISOString();
-  return {
-    id: `evt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+  const windows = input.rrule
+    ? generateSeriesOccurrenceDates(input.startsAt, input.endsAt, input.rrule)
+    : [{ startsAt: input.startsAt, endsAt: input.endsAt }];
+  const baseId = `evt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+
+  return windows.map((win, idx) => ({
+    id: idx === 0 ? baseId : `${baseId}_${idx + 1}`,
     ownerScopeType: permCtx.scopeType,
     ownerScopeId: permCtx.scopeId,
     title: input.title.trim(),
     description: (input.description ?? '').trim(),
     location: (input.location ?? '').trim(),
     category: (input.category ?? 'general') as CalendarEventCategory,
-    startsAt: input.startsAt,
-    endsAt: input.endsAt,
+    startsAt: win.startsAt,
+    endsAt: win.endsAt,
     allDay: Boolean(input.allDay),
     timezone: input.timezone ?? 'Europe/Berlin',
     rrule: input.rrule ?? null,
-    recurrenceParentId: null,
+    recurrenceParentId: idx === 0 ? null : baseId,
+    seriesMaterialized: Boolean(input.rrule),
     status: input.status ?? 'SCHEDULED',
     accentColor: input.accentColor ?? null,
     createdBy: permCtx.currentUserId,
     updatedAt: nowIso,
     createdAt: nowIso,
-  };
+  }));
+}
+
+export function createLocalEventWithGuard(
+  permCtx: PermissionCheckContext,
+  input: Omit<CreateCalendarEventInput, 'ownerScopeType' | 'ownerScopeId'>,
+): CalendarEvent {
+  return createLocalEventSeriesWithGuard(permCtx, input)[0];
 }
 
 export function updateLocalEventWithGuard(
@@ -476,6 +519,112 @@ export function updateLocalEventWithGuard(
     location: patch.location !== undefined ? patch.location.trim() : existing.location,
     updatedAt: new Date().toISOString(),
   };
+}
+
+export function updateLocalEventsWithScope(
+  permCtx: PermissionCheckContext,
+  allEvents: ReadonlyArray<CalendarEvent>,
+  target: CalendarEvent,
+  patch: UpdateCalendarEventInput,
+  scope: SeriesMutationScope = 'single',
+): { events: CalendarEvent[]; affectedCount: number } {
+  assertCanWriteEvents(permCtx);
+  const isSeries = Boolean(target.rrule || target.recurrenceParentId);
+  if (scope === 'single' || !isSeries) {
+    const updated = updateLocalEventWithGuard(permCtx, target, patch);
+    return {
+      events: allEvents.map((e) => (e.id === updated.id ? updated : e)),
+      affectedCount: 1,
+    };
+  }
+
+  const rootId = target.recurrenceParentId ?? target.id;
+  const targetStartMs = new Date(target.startsAt).getTime();
+  const timeChanged = patch.startsAt !== undefined || patch.endsAt !== undefined;
+  const oldStart = new Date(target.startsAt);
+  const newStart = patch.startsAt ? new Date(patch.startsAt) : oldStart;
+  const newEnd = patch.endsAt ? new Date(patch.endsAt) : new Date(target.endsAt);
+  const newDurationMs = Math.max(0, newEnd.getTime() - newStart.getTime());
+  const oldTodMs =
+    ((oldStart.getUTCHours() * 60 + oldStart.getUTCMinutes()) * 60 +
+      oldStart.getUTCSeconds()) *
+    1000;
+  const newTodMs =
+    ((newStart.getUTCHours() * 60 + newStart.getUTCMinutes()) * 60 +
+      newStart.getUTCSeconds()) *
+    1000;
+  const todDeltaMs = newTodMs - oldTodMs;
+
+  let affectedCount = 0;
+  const nextEvents = allEvents.map((ev) => {
+    const inSeries = ev.id === rootId || ev.recurrenceParentId === rootId;
+    if (!inSeries) return ev;
+    if (scope === 'future' && new Date(ev.startsAt).getTime() < targetStartMs) {
+      return ev;
+    }
+    affectedCount += 1;
+    if (ev.id === target.id) {
+      return updateLocalEventWithGuard(permCtx, ev, patch);
+    }
+    const siblingPatch: UpdateCalendarEventInput = {
+      ...(patch.title !== undefined ? { title: patch.title } : {}),
+      ...(patch.description !== undefined ? { description: patch.description } : {}),
+      ...(patch.location !== undefined ? { location: patch.location } : {}),
+      ...(patch.category !== undefined ? { category: patch.category } : {}),
+      ...(patch.allDay !== undefined ? { allDay: patch.allDay } : {}),
+      ...(patch.status !== undefined ? { status: patch.status } : {}),
+    };
+    if (timeChanged) {
+      const shiftedStart = new Date(new Date(ev.startsAt).getTime() + todDeltaMs);
+      const shiftedEnd = new Date(shiftedStart.getTime() + newDurationMs);
+      siblingPatch.startsAt = shiftedStart.toISOString();
+      siblingPatch.endsAt = shiftedEnd.toISOString();
+    }
+    return updateLocalEventWithGuard(permCtx, ev, siblingPatch);
+  });
+
+  return { events: nextEvents, affectedCount };
+}
+
+export function deleteLocalEventsWithScope(
+  allEvents: ReadonlyArray<CalendarEvent>,
+  target: CalendarEvent,
+  scope: SeriesMutationScope = 'single',
+): { events: CalendarEvent[]; deletedIds: Set<string> } {
+  const isSeries = Boolean(target.rrule || target.recurrenceParentId);
+  const rootId = target.recurrenceParentId ?? target.id;
+  const targetStartMs = new Date(target.startsAt).getTime();
+
+  const deletedIds = new Set<string>();
+  for (const ev of allEvents) {
+    const inSeries = ev.id === rootId || ev.recurrenceParentId === rootId;
+    if (scope === 'single' || !isSeries) {
+      if (ev.id === target.id) deletedIds.add(ev.id);
+    } else if (scope === 'future') {
+      if (inSeries && new Date(ev.startsAt).getTime() >= targetStartMs) {
+        deletedIds.add(ev.id);
+      }
+    } else if (inSeries) {
+      deletedIds.add(ev.id);
+    }
+  }
+
+  let remaining = allEvents.filter((ev) => !deletedIds.has(ev.id));
+  if (deletedIds.has(rootId)) {
+    const orphans = remaining
+      .filter((ev) => ev.recurrenceParentId === rootId)
+      .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+    if (orphans.length > 0) {
+      const newRootId = orphans[0].id;
+      remaining = remaining.map((ev) => {
+        if (ev.id === newRootId) return { ...ev, recurrenceParentId: null };
+        if (ev.recurrenceParentId === rootId) return { ...ev, recurrenceParentId: newRootId };
+        return ev;
+      });
+    }
+  }
+
+  return { events: remaining, deletedIds };
 }
 
 export function triggerIcsFileDownload(

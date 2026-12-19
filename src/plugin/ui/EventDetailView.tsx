@@ -18,6 +18,7 @@ import type {
   MemberSpaceContext,
   RenderEntityAttachmentsOptions,
   RenderEntitySlotsParams,
+  SeriesMutationScope,
 } from '../sdk-types';
 import { formatRRuleHumanDe } from '../backend/rrule';
 import {
@@ -39,8 +40,8 @@ interface EventDetailViewProps {
   ) => React.ReactNode;
   onBack: () => void;
   onEdit: () => void;
-  onCancelEvent: () => void;
-  onDeleteEvent: () => void;
+  onCancelEvent: (scope?: SeriesMutationScope) => void;
+  onDeleteEvent: (scope?: SeriesMutationScope) => void;
   onExportIcs: () => void;
   onGrantToSpace: (targetSpaceId: string) => void;
   onRevokeGrant: (grantId: string) => void;
@@ -64,7 +65,11 @@ export function EventDetailView({
 }: EventDetailViewProps) {
   const [copiedUri, setCopiedUri] = useState(false);
   const [selectedShareSpace, setSelectedShareSpace] = useState<string>('');
+  const [pendingSeriesAction, setPendingSeriesAction] = useState<'cancel' | 'delete' | null>(
+    null,
+  );
 
+  const isPartOfSeries = Boolean(event.rrule || event.recurrenceParentId);
   const entityUri = `sideline://calendar/event/${event.id}`;
   const eventSpaceId =
     event.ownerScopeType === 'space' ? event.ownerScopeId : undefined;
@@ -181,7 +186,13 @@ export function EventDetailView({
               {event.status !== 'CANCELLED' && (
                 <button
                   type="button"
-                  onClick={onCancelEvent}
+                  onClick={() =>
+                    isPartOfSeries
+                      ? setPendingSeriesAction((curr) =>
+                          curr === 'cancel' ? null : 'cancel',
+                        )
+                      : onCancelEvent('single')
+                  }
                   className="sl-btn-secondary py-1.5 px-3 text-xs"
                   style={{ color: 'var(--sl-warning, #b45309)' }}
                 >
@@ -191,7 +202,13 @@ export function EventDetailView({
               )}
               <button
                 type="button"
-                onClick={onDeleteEvent}
+                onClick={() =>
+                  isPartOfSeries
+                    ? setPendingSeriesAction((curr) =>
+                        curr === 'delete' ? null : 'delete',
+                      )
+                    : onDeleteEvent('single')
+                }
                 className="sl-btn-secondary py-1.5 px-3 text-xs"
                 style={{ color: 'var(--sl-danger, #b91c1c)' }}
               >
@@ -202,6 +219,67 @@ export function EventDetailView({
           )}
         </div>
       </div>
+
+      {pendingSeriesAction && isPartOfSeries && canWrite && (
+        <div className="sl-p-calendar-series-bar" role="region" aria-label="Serienaktion wählen">
+          <p className="text-xs font-medium text-sl-heading">
+            {pendingSeriesAction === 'cancel'
+              ? 'Welchen Teil der Terminserie möchtest du absagen?'
+              : 'Welchen Teil der Terminserie möchtest du entfernen?'}
+          </p>
+          <div className="sl-p-calendar-header-actions">
+            <button
+              type="button"
+              onClick={() => {
+                const action = pendingSeriesAction;
+                setPendingSeriesAction(null);
+                if (action === 'cancel') onCancelEvent('single');
+                else onDeleteEvent('single');
+              }}
+              className="sl-btn-secondary py-1 px-2.5 text-xs"
+            >
+              Nur diesen Termin
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const action = pendingSeriesAction;
+                setPendingSeriesAction(null);
+                if (action === 'cancel') onCancelEvent('future');
+                else onDeleteEvent('future');
+              }}
+              className="sl-btn-secondary py-1 px-2.5 text-xs"
+            >
+              Ab diesem Termin
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const action = pendingSeriesAction;
+                setPendingSeriesAction(null);
+                if (action === 'cancel') onCancelEvent('all');
+                else onDeleteEvent('all');
+              }}
+              className="sl-btn-secondary py-1 px-2.5 text-xs"
+              style={{
+                color:
+                  pendingSeriesAction === 'delete'
+                    ? 'var(--sl-danger, #b91c1c)'
+                    : 'var(--sl-warning, #b45309)',
+              }}
+            >
+              Ganze Serie
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingSeriesAction(null)}
+              className="sl-btn-ghost py-1 px-2 text-xs"
+            >
+              Abbrechen
+            </button>
+          </div>
+        </div>
+      )}
 
       {writeBlockedReason && (
         <div className="sl-p-calendar-alert">
@@ -282,7 +360,10 @@ export function EventDetailView({
                 <dt className="text-xs text-sl-muted">Wiederholung</dt>
                 <dd className="mt-1 flex items-center gap-1.5 font-medium text-sl-heading">
                   <Repeat className="h-3.5 w-3.5 text-sl-subtle shrink-0" />
-                  <span>{formatRRuleHumanDe(event.rrule)}</span>
+                  <span>
+                    {formatRRuleHumanDe(event.rrule)}
+                    {isPartOfSeries ? ' (Einzeltermin)' : ''}
+                  </span>
                 </dd>
               </div>
             </dl>

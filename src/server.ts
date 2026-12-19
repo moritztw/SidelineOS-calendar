@@ -16,6 +16,7 @@ import {
   type PrincipalRef,
   type ResolvedEntitySummary,
   type ScopeTyp,
+  type SeriesMutationScope,
 } from './plugin/sdk-types';
 import { formatRRuleHumanDe } from './plugin/backend/rrule';
 import { CalendarRepository } from './plugin/backend/repository';
@@ -100,7 +101,24 @@ CREATE INDEX IF NOT EXISTS idx_calendar_ical_feeds_token
   WHERE active = TRUE;
 `,
   },
+  {
+    id: '003_series_materialized_flag',
+    name: 'Persistente Materialisierung von Serienterminen (series_materialized)',
+    sql: `
+ALTER TABLE plugin_calendar.events
+  ADD COLUMN IF NOT EXISTS series_materialized BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE INDEX IF NOT EXISTS idx_calendar_events_recurrence_parent
+  ON plugin_calendar.events (recurrence_parent_id)
+  WHERE recurrence_parent_id IS NOT NULL;
+`,
+  },
 ];
+
+function parseSeriesMutationScope(raw: unknown): SeriesMutationScope {
+  if (raw === 'future' || raw === 'all') return raw;
+  return 'single';
+}
 
 function createId(prefix: string): string {
   const random =
@@ -388,7 +406,7 @@ const calendarBackendPlugin = definiereBackendPlugin({
           from: getQueryParam(req, 'from'),
           to: getQueryParam(req, 'to'),
         };
-        const events =
+        const rawEvents =
           scopeType === 'user'
             ? await repo.listUserAggregatedEvents(
                 userUuid,
@@ -397,6 +415,22 @@ const calendarBackendPlugin = definiereBackendPlugin({
                 range,
               )
             : await repo.listSpaceEvents(scopeId, grantedEventIds, range);
+
+        const materialized = await repo.materializeLegacySeries(rawEvents, () =>
+          createId('evt'),
+        );
+
+        const fromMs = range.from ? new Date(range.from).getTime() : null;
+        const toMs = range.to ? new Date(range.to).getTime() : null;
+        const events = materialized.filter((ev) => {
+          if (fromMs !== null && !Number.isNaN(fromMs) && new Date(ev.endsAt).getTime() < fromMs) {
+            return false;
+          }
+          if (toMs !== null && !Number.isNaN(toMs) && new Date(ev.startsAt).getTime() > toMs) {
+            return false;
+          }
+          return true;
+        });
 
         if (scopeType === 'user' && userUuid) {
           try {
@@ -426,8 +460,7 @@ const calendarBackendPlugin = definiereBackendPlugin({
           });
         }
 
-        const created = await repo.createEvent(
-          createId('evt'),
+        const createdEvents = await repo.createEventSeries(
           {
             ownerScopeType: scopeType,
             ownerScopeId: scopeId,
@@ -446,11 +479,16 @@ const calendarBackendPlugin = definiereBackendPlugin({
               typeof body.accentColor === 'string' ? body.accentColor : null,
           },
           userUuid,
+          () => createId('evt'),
         );
+        const created = createdEvents[0];
 
-        await emitMetricSafe(ctx, 'calendar.event.created', 1);
+        await emitMetricSafe(ctx, 'calendar.event.created', createdEvents.length);
         await sendCalendarNotificationSafe(ctx, {
-          title: `Neuer Termin: ${created.title}`,
+          title:
+            createdEvents.length > 1
+              ? `Neue Terminserie (${createdEvents.length} Termine): ${created.title}`
+              : `Neuer Termin: ${created.title}`,
           text: `${formatDateTimeDe(created.startsAt)}${created.location ? ` · ${created.location}` : ''}`,
           eventId: created.id,
           scopeType,
@@ -459,12 +497,16 @@ const calendarBackendPlugin = definiereBackendPlugin({
           category: 'event.created',
         });
 
-        return jsonResponse(201, { event: created });
+        return jsonResponse(201, {
+          event: created,
+          createdEvents,
+          seriesCount: createdEvents.length,
+        });
       }
 
       // GET /export.ics
       if (method === 'GET' && path === 'export.ics') {
-        const events =
+        const rawEvents =
           scopeType === 'user'
             ? await repo.listUserAggregatedEvents(
                 userUuid,
@@ -472,6 +514,10 @@ const calendarBackendPlugin = definiereBackendPlugin({
                 grantedEventIds,
               )
             : await repo.listSpaceEvents(scopeId, grantedEventIds);
+
+        const events = await repo.materializeLegacySeries(rawEvents, () =>
+          createId('evt'),
+        );
 
         await ctx.metrics?.increment('calendar.ical.exported', 1);
         const calendarName =
@@ -580,15 +626,26 @@ const calendarBackendPlugin = definiereBackendPlugin({
           assertCanWriteEvents(permCtx);
           const body = parseJsonBody(req.body);
           const reason = typeof body.reason === 'string' ? body.reason.trim() : '';
-          const cancelled = await repo.updateEvent(eventId, scopeType, scopeId, {
-            status: 'CANCELLED',
-          });
-          if (!cancelled) {
+          const applyToSeries = parseSeriesMutationScope(
+            body.applyToSeries ?? body.scope ?? getQueryParam(req, 'scope'),
+          );
+          const result = await repo.updateEventWithScope(
+            eventId,
+            scopeType,
+            scopeId,
+            { status: 'CANCELLED' },
+            applyToSeries,
+          );
+          if (!result) {
             return jsonResponse(404, { fehler: 'Termin nicht gefunden.' });
           }
-          await emitMetricSafe(ctx, 'calendar.event.cancelled', 1);
+          const cancelled = result.event;
+          await emitMetricSafe(ctx, 'calendar.event.cancelled', result.affectedCount);
           await sendCalendarNotificationSafe(ctx, {
-            title: `Termin abgesagt: ${cancelled.title}`,
+            title:
+              result.affectedCount > 1
+                ? `Terminserie abgesagt (${result.affectedCount} Termine): ${cancelled.title}`
+                : `Termin abgesagt: ${cancelled.title}`,
             text: reason
               ? `${formatDateTimeDe(cancelled.startsAt)} · Grund: ${reason}`
               : `${formatDateTimeDe(cancelled.startsAt)} wurde abgesagt.`,
@@ -598,7 +655,10 @@ const calendarBackendPlugin = definiereBackendPlugin({
             userUuid,
             category: 'event.cancelled',
           });
-          return jsonResponse(200, { event: cancelled });
+          return jsonResponse(200, {
+            event: cancelled,
+            affectedCount: result.affectedCount,
+          });
         }
 
         // POST /events/:id/grants | DELETE /events/:id/grants
@@ -646,32 +706,45 @@ const calendarBackendPlugin = definiereBackendPlugin({
         if ((method === 'PATCH' || method === 'PUT') && action === '') {
           assertCanWriteEvents(permCtx);
           const body = parseJsonBody(req.body);
-          const updated = await repo.updateEvent(eventId, scopeType, scopeId, {
-            ...(typeof body.title === 'string' ? { title: body.title } : {}),
-            ...(typeof body.description === 'string'
-              ? { description: body.description }
-              : {}),
-            ...(typeof body.location === 'string' ? { location: body.location } : {}),
-            ...(typeof body.category === 'string'
-              ? { category: body.category as CalendarEventCategory }
-              : {}),
-            ...(typeof body.startsAt === 'string' ? { startsAt: body.startsAt } : {}),
-            ...(typeof body.endsAt === 'string' ? { endsAt: body.endsAt } : {}),
-            ...(typeof body.allDay === 'boolean' ? { allDay: body.allDay } : {}),
-            ...(typeof body.timezone === 'string' ? { timezone: body.timezone } : {}),
-            ...(body.rrule !== undefined
-              ? { rrule: typeof body.rrule === 'string' ? body.rrule : null }
-              : {}),
-            ...(typeof body.status === 'string'
-              ? { status: body.status as CalendarEventStatus }
-              : {}),
-          });
-          if (!updated) {
+          const applyToSeries = parseSeriesMutationScope(
+            body.applyToSeries ?? body.scope ?? getQueryParam(req, 'scope'),
+          );
+          const result = await repo.updateEventWithScope(
+            eventId,
+            scopeType,
+            scopeId,
+            {
+              ...(typeof body.title === 'string' ? { title: body.title } : {}),
+              ...(typeof body.description === 'string'
+                ? { description: body.description }
+                : {}),
+              ...(typeof body.location === 'string' ? { location: body.location } : {}),
+              ...(typeof body.category === 'string'
+                ? { category: body.category as CalendarEventCategory }
+                : {}),
+              ...(typeof body.startsAt === 'string' ? { startsAt: body.startsAt } : {}),
+              ...(typeof body.endsAt === 'string' ? { endsAt: body.endsAt } : {}),
+              ...(typeof body.allDay === 'boolean' ? { allDay: body.allDay } : {}),
+              ...(typeof body.timezone === 'string' ? { timezone: body.timezone } : {}),
+              ...(body.rrule !== undefined
+                ? { rrule: typeof body.rrule === 'string' ? body.rrule : null }
+                : {}),
+              ...(typeof body.status === 'string'
+                ? { status: body.status as CalendarEventStatus }
+                : {}),
+            },
+            applyToSeries,
+          );
+          if (!result) {
             return jsonResponse(404, { fehler: 'Termin nicht gefunden.' });
           }
-          await emitMetricSafe(ctx, 'calendar.event.updated', 1);
+          const updated = result.event;
+          await emitMetricSafe(ctx, 'calendar.event.updated', result.affectedCount);
           await sendCalendarNotificationSafe(ctx, {
-            title: `Termin aktualisiert: ${updated.title}`,
+            title:
+              result.affectedCount > 1
+                ? `Terminserie aktualisiert (${result.affectedCount} Termine): ${updated.title}`
+                : `Termin aktualisiert: ${updated.title}`,
             text: `${formatDateTimeDe(updated.startsAt)}${updated.location ? ` · ${updated.location}` : ''}`,
             eventId: updated.id,
             scopeType,
@@ -679,18 +752,33 @@ const calendarBackendPlugin = definiereBackendPlugin({
             userUuid,
             category: 'event.updated',
           });
-          return jsonResponse(200, { event: updated });
+          return jsonResponse(200, {
+            event: updated,
+            affectedCount: result.affectedCount,
+          });
         }
 
         // DELETE /events/:id
         if (method === 'DELETE' && action === '') {
           assertCanWriteEvents(permCtx);
-          const deleted = await repo.deleteEvent(eventId, scopeType, scopeId);
-          if (!deleted) {
+          const body = parseJsonBody(req.body);
+          const deleteScope = parseSeriesMutationScope(
+            getQueryParam(req, 'scope') ?? body.applyToSeries ?? body.scope,
+          );
+          const deleted = await repo.deleteEventWithScope(
+            eventId,
+            scopeType,
+            scopeId,
+            deleteScope,
+          );
+          if (!deleted.deleted) {
             return jsonResponse(404, { fehler: 'Termin nicht gefunden.' });
           }
-          await ctx.metrics?.increment('calendar.event.deleted', 1);
-          return jsonResponse(200, { deleted: true });
+          await emitMetricSafe(ctx, 'calendar.event.deleted', deleted.deletedCount);
+          return jsonResponse(200, {
+            deleted: true,
+            deletedCount: deleted.deletedCount,
+          });
         }
       }
 
@@ -731,13 +819,17 @@ const calendarBackendPlugin = definiereBackendPlugin({
           ? feed.memberSpaceIds
           : (ctx.memberSpaces ?? []).map((s) => s.spaceId);
 
-      const events =
+      const rawEvents =
         feed.ownerScopeType === 'space'
           ? await repo.listSpaceEvents(feed.ownerScopeId)
           : await repo.listUserAggregatedEvents(
               feed.ownerScopeId,
               persistedSpaceIds,
             );
+
+      const events = await repo.materializeLegacySeries(rawEvents, () =>
+        createId('evt'),
+      );
 
       await emitMetricSafe(ctx, 'calendar.feed.polled', 1);
       const ics = serializeEventsToIcs(events, { calendarName: feed.label });
@@ -808,7 +900,7 @@ const calendarBackendPlugin = definiereBackendPlugin({
         ? ctx.activeScope?.spaceId ?? ctx.space?.id ?? ''
         : userUuid;
 
-    const events = await repo.listPickableEvents(
+    const rawPickable = await repo.listPickableEvents(
       {
         query: params.query ?? '',
         limit: params.limit ?? 20,
@@ -821,6 +913,9 @@ const calendarBackendPlugin = definiereBackendPlugin({
         grantedEventIds,
       },
     );
+    const events = (
+      await repo.materializeLegacySeries(rawPickable, () => createId('evt'))
+    ).slice(0, Math.min(Math.max(1, params.limit || 20), 50));
 
     const spaceById = new Map(memberSpaces.map((s) => [s.spaceId, s]));
 
@@ -920,7 +1015,7 @@ const calendarBackendPlugin = definiereBackendPlugin({
         const effectiveSubjectMode: EntityPresetSubjectMode =
           req.subjectMode ?? (activeScopeType === 'space' ? 'space' : 'viewer');
 
-        const upcoming = await repo.listUpcomingEventsForPreset(
+        const rawUpcoming = await repo.listUpcomingEventsForPreset(
           {
             scopeType: activeScopeType,
             scopeId: activeScopeId,
@@ -935,7 +1030,24 @@ const calendarBackendPlugin = definiereBackendPlugin({
           },
         );
 
-        const summaryFields: EntitySummaryField[] = upcoming.slice(0, 5).map((ev) => ({
+        const materializedUpcoming = await repo.materializeLegacySeries(
+          rawUpcoming,
+          () => createId('evt'),
+        );
+        const nowMs = Date.now();
+        const upcoming = materializedUpcoming
+          .filter(
+            (ev) =>
+              ev.status !== 'CANCELLED' &&
+              new Date(ev.endsAt).getTime() >= nowMs,
+          )
+          .sort(
+            (a, b) =>
+              new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
+          )
+          .slice(0, 5);
+
+        const summaryFields: EntitySummaryField[] = upcoming.map((ev) => ({
           label: formatDateTimeDe(ev.startsAt),
           value: ev.location ? `${ev.title} · ${ev.location}` : ev.title,
         }));

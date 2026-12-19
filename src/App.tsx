@@ -15,17 +15,18 @@ import {
 } from 'lucide-react';
 import type {
   CalendarEvent,
-  CreateCalendarEventInput,
   EntitySlotEventMeta,
   GrantRecord,
   MemberSpaceContext,
   PluginScopeType,
+  SeriesMutationScope,
   SpaceLifecycleState,
   SpaceRole,
 } from './plugin/sdk-types';
 import {
-  createLocalEventWithGuard,
+  createLocalEventSeriesWithGuard,
   createLocalFeedWithGuard,
+  deleteLocalEventsWithScope,
   DEMO_CURRENT_USER,
   INITIAL_MEMBER_SPACES,
   loadLocalCalendarState,
@@ -33,7 +34,7 @@ import {
   saveLocalCalendarState,
   searchLocalEntities,
   triggerIcsFileDownload,
-  updateLocalEventWithGuard,
+  updateLocalEventsWithScope,
   type LocalCalendarStoreState,
 } from './plugin/backend/demoStore';
 import {
@@ -46,7 +47,10 @@ import { AgendaView } from './plugin/ui/AgendaView';
 import { MonthWeekView } from './plugin/ui/MonthWeekView';
 import { EventDetailView } from './plugin/ui/EventDetailView';
 import { FeedsView } from './plugin/ui/FeedsView';
-import { EventFormModal } from './plugin/ui/EventFormModal';
+import {
+  EventFormModal,
+  type EventFormSubmitPayload,
+} from './plugin/ui/EventFormModal';
 import {
   COMPANION_SLOTS,
   CoreEntityAttachmentsPreview,
@@ -237,9 +241,7 @@ export default function App() {
     );
   };
 
-  const handleSaveEvent = (
-    payload: Omit<CreateCalendarEventInput, 'ownerScopeType' | 'ownerScopeId'>,
-  ) => {
+  const handleSaveEvent = (payload: EventFormSubmitPayload) => {
     try {
       if (formModalState.editingEvent) {
         const target = formModalState.editingEvent;
@@ -247,32 +249,43 @@ export default function App() {
           target.ownerScopeType === 'space'
             ? memberSpaces.find((s) => s.spaceId === target.ownerScopeId) ?? null
             : null;
-        const updated = updateLocalEventWithGuard(
+        const { applyToSeries = 'single', ...patch } = payload;
+        const result = updateLocalEventsWithScope(
           {
             scopeType: target.ownerScopeType,
             scopeId: target.ownerScopeId,
             currentUserId: DEMO_CURRENT_USER.userId,
             currentSpace: targetSpace,
           },
+          store.events,
           target,
-          payload,
+          patch,
+          applyToSeries,
         );
         setStore((prev) => ({
           ...prev,
-          events: prev.events.map((e) => (e.id === updated.id ? updated : e)),
+          events: result.events,
         }));
         setFormModalState({ open: false, editingEvent: null, error: null });
-        showToast(`Termin aktualisiert · Benachrichtigung an ${scopeLabel} gesendet.`);
+        showToast(
+          result.affectedCount > 1
+            ? `${result.affectedCount} Termine der Serie aktualisiert.`
+            : `Termin aktualisiert · Benachrichtigung an ${scopeLabel} gesendet.`,
+        );
       } else {
-        const created = createLocalEventWithGuard(permCtx, payload);
+        const createdList = createLocalEventSeriesWithGuard(permCtx, payload);
         setStore((prev) => ({
           ...prev,
-          events: [...prev.events, created],
+          events: [...prev.events, ...createdList],
         }));
         setFormModalState({ open: false, editingEvent: null, error: null });
-        setSelectedEventId(created.id);
+        setSelectedEventId(createdList[0].id);
         setActiveRoute('detail');
-        showToast(`Termin erstellt · Benachrichtigung an ${scopeLabel} gesendet.`);
+        showToast(
+          createdList.length > 1
+            ? `Terminserie mit ${createdList.length} Einzelterminen erstellt.`
+            : `Termin erstellt · Benachrichtigung an ${scopeLabel} gesendet.`,
+        );
       }
     } catch (err) {
       setFormModalState((prev) => ({
@@ -282,43 +295,58 @@ export default function App() {
     }
   };
 
-  const handleCancelSelectedEvent = () => {
+  const handleCancelSelectedEvent = (scope: SeriesMutationScope = 'single') => {
     if (!selectedEvent) return;
     try {
       const targetSpace =
         selectedEvent.ownerScopeType === 'space'
           ? memberSpaces.find((s) => s.spaceId === selectedEvent.ownerScopeId) ?? null
           : null;
-      const updated = updateLocalEventWithGuard(
+      const result = updateLocalEventsWithScope(
         {
           scopeType: selectedEvent.ownerScopeType,
           scopeId: selectedEvent.ownerScopeId,
           currentUserId: DEMO_CURRENT_USER.userId,
           currentSpace: targetSpace,
         },
+        store.events,
         selectedEvent,
         { status: 'CANCELLED' },
+        scope,
       );
       setStore((prev) => ({
         ...prev,
-        events: prev.events.map((e) => (e.id === updated.id ? updated : e)),
+        events: result.events,
       }));
-      showToast('Termin abgesagt · Absage-Benachrichtigung versendet.');
+      showToast(
+        result.affectedCount > 1
+          ? `${result.affectedCount} Termine der Serie abgesagt.`
+          : 'Termin abgesagt · Absage-Benachrichtigung versendet.',
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Absage nicht möglich.');
     }
   };
 
-  const handleDeleteSelectedEvent = () => {
+  const handleDeleteSelectedEvent = (scope: SeriesMutationScope = 'single') => {
     if (!selectedEvent || !canWriteSelectedEvent) return;
+    const { events: remaining, deletedIds } = deleteLocalEventsWithScope(
+      store.events,
+      selectedEvent,
+      scope,
+    );
     setStore((prev) => ({
       ...prev,
-      events: prev.events.filter((e) => e.id !== selectedEvent.id),
-      grants: prev.grants.filter((g) => g.entityId !== selectedEvent.id),
+      events: remaining,
+      grants: prev.grants.filter((g) => !deletedIds.has(g.entityId)),
     }));
     setSelectedEventId(null);
     setActiveRoute('agenda');
-    showToast('Termin entfernt.');
+    showToast(
+      deletedIds.size > 1
+        ? `${deletedIds.size} Termine der Serie entfernt.`
+        : 'Termin entfernt.',
+    );
   };
 
   const handleGrantToSpace = (targetSpaceId: string) => {
@@ -828,41 +856,51 @@ export default function App() {
           {activeRoute === 'widget' && (
             <div className="space-y-6">
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                <CalendarEntityEmbed
-                  uri="sideline://calendar/preset/upcoming-events"
-                  entityType="preset"
-                  id="upcoming-events"
-                  presetId="upcoming-events"
-                  mode="card"
-                  resolved={{
-                    uri: 'sideline://calendar/preset/upcoming-events',
-                    pluginId: 'calendar',
-                    entityType: 'preset',
-                    kind: 'preset',
-                    id: 'upcoming-events',
-                    accessible: true,
-                    title: 'Nächste Termine',
-                    data: {
-                      scopeType,
-                      scopeLabel,
-                      events: scopedEvents,
-                    },
-                  }}
-                  ctx={{
-                    activeScope:
-                      scopeType === 'space'
-                        ? { type: 'space', spaceId: activeSpaceId }
-                        : { type: 'user', userId: DEMO_CURRENT_USER.userId },
-                    space: null,
-                    effectiveRole: currentSpace?.effectiveRole ?? null,
-                    memberSpaces,
-                    isReadOnly: !canWrite,
-                    navigateToUri: handleNavigateUri,
-                    navigateToView: (seg) => {
-                      if (!seg) setActiveRoute('agenda');
-                    },
-                  }}
-                />
+                <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
+                  <div className="border-b border-slate-100 pb-2.5">
+                    <h3 className="text-base font-semibold text-slate-900">
+                      Nächste Termine
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      {scopeLabel} · Angepinntes Preset (`upcoming-events`)
+                    </p>
+                  </div>
+                  <CalendarEntityEmbed
+                    uri="sideline://calendar/preset/upcoming-events"
+                    entityType="preset"
+                    id="upcoming-events"
+                    presetId="upcoming-events"
+                    mode="card"
+                    resolved={{
+                      uri: 'sideline://calendar/preset/upcoming-events',
+                      pluginId: 'calendar',
+                      entityType: 'preset',
+                      kind: 'preset',
+                      id: 'upcoming-events',
+                      accessible: true,
+                      title: 'Nächste Termine',
+                      data: {
+                        scopeType,
+                        scopeLabel,
+                        events: scopedEvents,
+                      },
+                    }}
+                    ctx={{
+                      activeScope:
+                        scopeType === 'space'
+                          ? { type: 'space', spaceId: activeSpaceId }
+                          : { type: 'user', userId: DEMO_CURRENT_USER.userId },
+                      space: null,
+                      effectiveRole: currentSpace?.effectiveRole ?? null,
+                      memberSpaces,
+                      isReadOnly: !canWrite,
+                      navigateToUri: handleNavigateUri,
+                      navigateToView: (seg) => {
+                        if (!seg) setActiveRoute('agenda');
+                      },
+                    }}
+                  />
+                </section>
 
                 <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
                   <div>

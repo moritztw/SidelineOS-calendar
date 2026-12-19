@@ -175,6 +175,7 @@ export function CalendarEntityEmbed(props: PluginEntityEmbedProps) {
         scopeLabel={scopeLabel}
         events={presetEvents}
         memberSpaces={ctx.memberSpaces}
+        embedded
         onOpenEvent={(eventId) =>
           openUri(`sideline://calendar/event/${eventId}`, `event/${eventId}`)
         }

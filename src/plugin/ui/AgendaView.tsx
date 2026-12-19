@@ -232,7 +232,7 @@ export function AgendaView({
                   <h3 className="text-sm font-semibold text-sl-heading">
                     {formatDayHeadingDe(group.date)}
                     {isToday && (
-                      <span className="ml-2 text-xs font-medium text-sl-accent">Heute</span>
+                      <span className="sl-p-calendar-today-tag">· Heute</span>
                     )}
                   </h3>
                   <span className="text-xs text-sl-subtle tabular-nums">
@@ -356,6 +356,8 @@ export function AgendaView({
                                       : null,
                                   category: occ.category,
                                   allDay: occ.allDay,
+                                  rrule: occ.rrule,
+                                  recurrenceParentId: occ.recurrenceParentId,
                                 },
                               })}
                             </div>

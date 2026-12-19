@@ -6,8 +6,10 @@ import type {
   IcalFeedRecord,
   PluginDatabaseClient,
   PluginScopeType,
+  SeriesMutationScope,
   UpdateCalendarEventInput,
 } from '../sdk-types';
+import { generateSeriesOccurrenceDates } from './rrule';
 
 interface EventRow {
   id: string;
@@ -23,6 +25,7 @@ interface EventRow {
   timezone: string;
   rrule: string | null;
   recurrence_parent_id: string | null;
+  series_materialized?: boolean;
   status: CalendarEventStatus;
   accent_color: string | null;
   created_by: string;
@@ -74,6 +77,7 @@ function mapEventRow(row: EventRow): CalendarEvent {
     timezone: row.timezone,
     rrule: row.rrule,
     recurrenceParentId: row.recurrence_parent_id,
+    seriesMaterialized: Boolean(row.series_materialized),
     status: row.status,
     accentColor: row.accent_color,
     createdBy: row.created_by,
@@ -118,7 +122,7 @@ export class CalendarRepository {
     let timeClause = '';
     if (range?.from) {
       params.push(range.from);
-      timeClause += ` AND (ends_at >= $${params.length} OR rrule IS NOT NULL)`;
+      timeClause += ` AND (ends_at >= $${params.length} OR (rrule IS NOT NULL AND series_materialized = FALSE))`;
     }
     if (range?.to) {
       params.push(range.to);
@@ -153,7 +157,7 @@ export class CalendarRepository {
     let timeClause = '';
     if (range?.from) {
       params.push(range.from);
-      timeClause += ` AND (ends_at >= $${params.length} OR rrule IS NOT NULL)`;
+      timeClause += ` AND (ends_at >= $${params.length} OR (rrule IS NOT NULL AND series_materialized = FALSE))`;
     }
     if (range?.to) {
       params.push(range.to);
@@ -207,6 +211,10 @@ export class CalendarRepository {
     id: string,
     input: CreateCalendarEventInput,
     createdBy: string,
+    options?: {
+      recurrenceParentId?: string | null;
+      seriesMaterialized?: boolean;
+    },
   ): Promise<CalendarEvent> {
     if (new Date(input.endsAt).getTime() < new Date(input.startsAt).getTime()) {
       throw new Error('Endzeitpunkt muss nach dem Startzeitpunkt liegen.');
@@ -226,11 +234,13 @@ export class CalendarRepository {
         all_day,
         timezone,
         rrule,
+        recurrence_parent_id,
+        series_materialized,
         status,
         accent_color,
         created_by
       ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17
       )
       RETURNING *
     `;
@@ -247,11 +257,174 @@ export class CalendarRepository {
       Boolean(input.allDay),
       input.timezone ?? 'Europe/Berlin',
       input.rrule ?? null,
+      options?.recurrenceParentId ?? null,
+      Boolean(options?.seriesMaterialized),
       input.status ?? 'SCHEDULED',
       input.accentColor ?? null,
       createdBy,
     ]);
     return mapEventRow(result.rows[0]);
+  }
+
+  /**
+   * Erstellt einen Einzeltermin oder materialisiert eine Terminserie sofort
+   * in eigenständige Einzeltermine (jeweils eigene ID, eigene Zeiten, eigener Status,
+   * eigene Anhänge und eigene Anwesenheits-Fristen).
+   */
+  async createEventSeries(
+    input: CreateCalendarEventInput,
+    createdBy: string,
+    generateId: () => string,
+  ): Promise<CalendarEvent[]> {
+    if (new Date(input.endsAt).getTime() < new Date(input.startsAt).getTime()) {
+      throw new Error('Endzeitpunkt muss nach dem Startzeitpunkt liegen.');
+    }
+
+    const windows = input.rrule
+      ? generateSeriesOccurrenceDates(input.startsAt, input.endsAt, input.rrule)
+      : [{ startsAt: input.startsAt, endsAt: input.endsAt }];
+
+    if (!input.rrule || windows.length <= 1) {
+      const single = await this.createEvent(generateId(), input, createdBy, {
+        recurrenceParentId: null,
+        seriesMaterialized: Boolean(input.rrule),
+      });
+      return [single];
+    }
+
+    const rootId = generateId();
+    const created: CalendarEvent[] = [];
+
+    const first = await this.createEvent(
+      rootId,
+      {
+        ...input,
+        startsAt: windows[0].startsAt,
+        endsAt: windows[0].endsAt,
+      },
+      createdBy,
+      {
+        recurrenceParentId: null,
+        seriesMaterialized: true,
+      },
+    );
+    created.push(first);
+
+    for (let i = 1; i < windows.length; i += 1) {
+      const win = windows[i];
+      const child = await this.createEvent(
+        generateId(),
+        {
+          ...input,
+          startsAt: win.startsAt,
+          endsAt: win.endsAt,
+        },
+        createdBy,
+        {
+          recurrenceParentId: rootId,
+          seriesMaterialized: true,
+        },
+      );
+      created.push(child);
+    }
+
+    return created;
+  }
+
+  /**
+   * Materialisiert bestehende Legacy-Einzelzeilen-Serien (`rrule != NULL`,
+   * `recurrence_parent_id IS NULL`, `series_materialized = FALSE`) einmalig und
+   * idempotent in eigenständige Einzeltermine.
+   */
+  async materializeLegacySeries(
+    events: CalendarEvent[],
+    generateId: () => string,
+  ): Promise<CalendarEvent[]> {
+    const legacyMasters = events.filter(
+      (ev) => Boolean(ev.rrule) && !ev.recurrenceParentId && !ev.seriesMaterialized,
+    );
+    if (legacyMasters.length === 0) return events;
+
+    const resultEvents = events.map((ev) => ({ ...ev }));
+    const resultIndexById = new Map(resultEvents.map((ev, idx) => [ev.id, idx]));
+
+    for (const master of legacyMasters) {
+      const claimRes = await this.db.query<{ id: string }>(
+        `
+          UPDATE plugin_calendar.events
+          SET series_materialized = TRUE
+          WHERE id = $1 AND series_materialized = FALSE
+          RETURNING id
+        `,
+        [master.id],
+      );
+
+      const masterIdx = resultIndexById.get(master.id);
+      if (masterIdx !== undefined) {
+        resultEvents[masterIdx] = {
+          ...resultEvents[masterIdx],
+          seriesMaterialized: true,
+        };
+      }
+
+      if (claimRes.rows.length === 0) {
+        continue;
+      }
+
+      const existingChildrenRes = await this.db.query<{ starts_at: string }>(
+        `
+          SELECT starts_at
+          FROM plugin_calendar.events
+          WHERE recurrence_parent_id = $1
+        `,
+        [master.id],
+      );
+      const existingStarts = new Set(
+        existingChildrenRes.rows.map((r) => new Date(r.starts_at).getTime()),
+      );
+
+      const windows = generateSeriesOccurrenceDates(
+        master.startsAt,
+        master.endsAt,
+        master.rrule,
+      );
+      const masterStartMs = new Date(master.startsAt).getTime();
+
+      for (const win of windows) {
+        const winStartMs = new Date(win.startsAt).getTime();
+        if (winStartMs <= masterStartMs || existingStarts.has(winStartMs)) {
+          continue;
+        }
+        const child = await this.createEvent(
+          generateId(),
+          {
+            ownerScopeType: master.ownerScopeType,
+            ownerScopeId: master.ownerScopeId,
+            title: master.title,
+            description: master.description,
+            location: master.location,
+            category: master.category,
+            startsAt: win.startsAt,
+            endsAt: win.endsAt,
+            allDay: master.allDay,
+            timezone: master.timezone,
+            rrule: master.rrule,
+            status: master.status,
+            accentColor: master.accentColor,
+          },
+          master.createdBy,
+          {
+            recurrenceParentId: master.id,
+            seriesMaterialized: true,
+          },
+        );
+        resultEvents.push(child);
+      }
+    }
+
+    return resultEvents.sort(
+      (a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime(),
+    );
   }
 
   async updateEvent(
@@ -299,17 +472,276 @@ export class CalendarRepository {
     return result.rows[0] ? mapEventRow(result.rows[0]) : null;
   }
 
+  async updateEventWithScope(
+    eventId: string,
+    scopeType: PluginScopeType,
+    scopeId: string,
+    patch: UpdateCalendarEventInput,
+    scope: SeriesMutationScope = 'single',
+  ): Promise<{ event: CalendarEvent; affectedCount: number } | null> {
+    const targetRes = await this.db.query<EventRow>(
+      `
+        SELECT *
+        FROM plugin_calendar.events
+        WHERE id = $1 AND owner_scope_type = $2 AND owner_scope_id = $3
+        LIMIT 1
+      `,
+      [eventId, scopeType, scopeId],
+    );
+    const targetRow = targetRes.rows[0];
+    if (!targetRow) return null;
+    const target = mapEventRow(targetRow);
+
+    const isSeries = Boolean(target.rrule || target.recurrenceParentId);
+    if (scope === 'single' || !isSeries) {
+      const updated = await this.updateEvent(eventId, scopeType, scopeId, patch);
+      return updated ? { event: updated, affectedCount: 1 } : null;
+    }
+
+    const seriesRootId = target.recurrenceParentId ?? target.id;
+    const membersRes =
+      scope === 'future'
+        ? await this.db.query<EventRow>(
+            `
+              SELECT *
+              FROM plugin_calendar.events
+              WHERE owner_scope_type = $1
+                AND owner_scope_id = $2
+                AND (id = $3 OR recurrence_parent_id = $3)
+                AND starts_at >= $4
+              ORDER BY starts_at ASC
+            `,
+            [scopeType, scopeId, seriesRootId, target.startsAt],
+          )
+        : await this.db.query<EventRow>(
+            `
+              SELECT *
+              FROM plugin_calendar.events
+              WHERE owner_scope_type = $1
+                AND owner_scope_id = $2
+                AND (id = $3 OR recurrence_parent_id = $3)
+              ORDER BY starts_at ASC
+            `,
+            [scopeType, scopeId, seriesRootId],
+          );
+
+    const members = membersRes.rows.map(mapEventRow);
+    const timeChanged = patch.startsAt !== undefined || patch.endsAt !== undefined;
+    const oldStart = new Date(target.startsAt);
+    const newStart = patch.startsAt ? new Date(patch.startsAt) : oldStart;
+    const newEnd = patch.endsAt ? new Date(patch.endsAt) : new Date(target.endsAt);
+    const newDurationMs = Math.max(0, newEnd.getTime() - newStart.getTime());
+    const oldTodMs =
+      ((oldStart.getUTCHours() * 60 + oldStart.getUTCMinutes()) * 60 +
+        oldStart.getUTCSeconds()) *
+      1000;
+    const newTodMs =
+      ((newStart.getUTCHours() * 60 + newStart.getUTCMinutes()) * 60 +
+        newStart.getUTCSeconds()) *
+      1000;
+    const todDeltaMs = newTodMs - oldTodMs;
+
+    let updatedTarget: CalendarEvent | null = null;
+    let affectedCount = 0;
+
+    for (const member of members) {
+      if (member.id === target.id) {
+        const res = await this.updateEvent(member.id, scopeType, scopeId, patch);
+        if (res) {
+          updatedTarget = res;
+          affectedCount += 1;
+        }
+        continue;
+      }
+
+      const memberPatch: UpdateCalendarEventInput = {
+        ...(patch.title !== undefined ? { title: patch.title } : {}),
+        ...(patch.description !== undefined ? { description: patch.description } : {}),
+        ...(patch.location !== undefined ? { location: patch.location } : {}),
+        ...(patch.category !== undefined ? { category: patch.category } : {}),
+        ...(patch.allDay !== undefined ? { allDay: patch.allDay } : {}),
+        ...(patch.timezone !== undefined ? { timezone: patch.timezone } : {}),
+        ...(patch.status !== undefined ? { status: patch.status } : {}),
+        ...(patch.accentColor !== undefined ? { accentColor: patch.accentColor } : {}),
+      };
+
+      if (timeChanged) {
+        const shiftedStart = new Date(new Date(member.startsAt).getTime() + todDeltaMs);
+        const shiftedEnd = new Date(shiftedStart.getTime() + newDurationMs);
+        memberPatch.startsAt = shiftedStart.toISOString();
+        memberPatch.endsAt = shiftedEnd.toISOString();
+      }
+
+      const res = await this.updateEvent(member.id, scopeType, scopeId, memberPatch);
+      if (res) affectedCount += 1;
+    }
+
+    return {
+      event: updatedTarget ?? target,
+      affectedCount,
+    };
+  }
+
+  private async promoteRemainingSeriesRoot(
+    oldRootId: string,
+    scopeType: PluginScopeType,
+    scopeId: string,
+    excludeIds: ReadonlySet<string>,
+  ): Promise<void> {
+    const childrenRes = await this.db.query<{ id: string }>(
+      `
+        SELECT id
+        FROM plugin_calendar.events
+        WHERE recurrence_parent_id = $1
+          AND owner_scope_type = $2
+          AND owner_scope_id = $3
+        ORDER BY starts_at ASC
+      `,
+      [oldRootId, scopeType, scopeId],
+    );
+    const remaining = childrenRes.rows
+      .map((r) => r.id)
+      .filter((id) => !excludeIds.has(id));
+
+    if (remaining.length === 0) return;
+
+    const newRootId = remaining[0];
+    await this.db.query(
+      `
+        UPDATE plugin_calendar.events
+        SET recurrence_parent_id = NULL
+        WHERE id = $1
+      `,
+      [newRootId],
+    );
+
+    if (remaining.length > 1) {
+      await this.db.query(
+        `
+          UPDATE plugin_calendar.events
+          SET recurrence_parent_id = $1
+          WHERE id = ANY($2::text[])
+        `,
+        [newRootId, remaining.slice(1)],
+      );
+    }
+  }
+
   async deleteEvent(
     eventId: string,
     scopeType: PluginScopeType,
     scopeId: string,
   ): Promise<boolean> {
-    const sql = `
-      DELETE FROM plugin_calendar.events
-      WHERE id = $1 AND owner_scope_type = $2 AND owner_scope_id = $3
-    `;
-    const result = await this.db.query(sql, [eventId, scopeType, scopeId]);
-    return (result.rowCount ?? 0) > 0;
+    const result = await this.deleteEventWithScope(eventId, scopeType, scopeId, 'single');
+    return result.deleted;
+  }
+
+  async deleteEventWithScope(
+    eventId: string,
+    scopeType: PluginScopeType,
+    scopeId: string,
+    scope: SeriesMutationScope = 'single',
+  ): Promise<{ deleted: boolean; deletedCount: number }> {
+    const targetRes = await this.db.query<EventRow>(
+      `
+        SELECT *
+        FROM plugin_calendar.events
+        WHERE id = $1 AND owner_scope_type = $2 AND owner_scope_id = $3
+        LIMIT 1
+      `,
+      [eventId, scopeType, scopeId],
+    );
+    const targetRow = targetRes.rows[0];
+    if (!targetRow) return { deleted: false, deletedCount: 0 };
+    const target = mapEventRow(targetRow);
+
+    const seriesRootId = target.recurrenceParentId ?? target.id;
+    const isSeries = Boolean(target.rrule || target.recurrenceParentId);
+
+    if (scope === 'single' || !isSeries) {
+      // WICHTIG: Vor dem Löschen der Wurzelzeile das nächste Kind zum neuen Root
+      // befördern, damit `ON DELETE CASCADE` nicht die übrigen Serientermine mitlöscht!
+      if (!target.recurrenceParentId) {
+        await this.promoteRemainingSeriesRoot(
+          target.id,
+          scopeType,
+          scopeId,
+          new Set([target.id]),
+        );
+      }
+      const res = await this.db.query(
+        `
+          DELETE FROM plugin_calendar.events
+          WHERE id = $1 AND owner_scope_type = $2 AND owner_scope_id = $3
+        `,
+        [eventId, scopeType, scopeId],
+      );
+      const count = res.rowCount ?? 0;
+      return { deleted: count > 0, deletedCount: count };
+    }
+
+    if (scope === 'future') {
+      const toDeleteRes = await this.db.query<{ id: string }>(
+        `
+          SELECT id
+          FROM plugin_calendar.events
+          WHERE owner_scope_type = $1
+            AND owner_scope_id = $2
+            AND (id = $3 OR recurrence_parent_id = $3)
+            AND starts_at >= $4
+        `,
+        [scopeType, scopeId, seriesRootId, target.startsAt],
+      );
+      const idsToDelete = toDeleteRes.rows.map((r) => r.id);
+      if (idsToDelete.length === 0) return { deleted: false, deletedCount: 0 };
+
+      const deleteSet = new Set(idsToDelete);
+      if (deleteSet.has(seriesRootId)) {
+        await this.promoteRemainingSeriesRoot(seriesRootId, scopeType, scopeId, deleteSet);
+      }
+
+      const childIds = idsToDelete.filter((id) => id !== seriesRootId);
+      let deletedCount = 0;
+      if (childIds.length > 0) {
+        const resChildren = await this.db.query(
+          `
+            DELETE FROM plugin_calendar.events
+            WHERE id = ANY($1::text[]) AND owner_scope_type = $2 AND owner_scope_id = $3
+          `,
+          [childIds, scopeType, scopeId],
+        );
+        deletedCount += resChildren.rowCount ?? childIds.length;
+      }
+      if (deleteSet.has(seriesRootId)) {
+        const resRoot = await this.db.query(
+          `
+            DELETE FROM plugin_calendar.events
+            WHERE id = $1 AND owner_scope_type = $2 AND owner_scope_id = $3
+          `,
+          [seriesRootId, scopeType, scopeId],
+        );
+        deletedCount += resRoot.rowCount ?? 1;
+      }
+      return { deleted: deletedCount > 0, deletedCount };
+    }
+
+    // scope === 'all'
+    const resChildren = await this.db.query(
+      `
+        DELETE FROM plugin_calendar.events
+        WHERE recurrence_parent_id = $1 AND owner_scope_type = $2 AND owner_scope_id = $3
+      `,
+      [seriesRootId, scopeType, scopeId],
+    );
+    const resRoot = await this.db.query(
+      `
+        DELETE FROM plugin_calendar.events
+        WHERE id = $1 AND owner_scope_type = $2 AND owner_scope_id = $3
+      `,
+      [seriesRootId, scopeType, scopeId],
+    );
+    const deletedCount = (resChildren.rowCount ?? 0) + (resRoot.rowCount ?? 0);
+    return { deleted: deletedCount > 0, deletedCount };
   }
 
   /**
@@ -483,6 +915,7 @@ export class CalendarRepository {
     },
   ): Promise<CalendarEvent[]> {
     const safeLimit = Math.min(Math.max(1, params.limit ?? 5), 20);
+    const fetchLimit = Math.max(safeLimit * 3, 25);
     const granted = access.grantedEventIds ?? [];
 
     // Immer strikte Leserechtsprüfung des aktuellen Betrachters (ctx.user)
@@ -498,7 +931,7 @@ export class CalendarRepository {
         OR id = ANY($3::text[])
       )`,
       `status <> 'CANCELLED'`,
-      `(ends_at >= NOW() OR rrule IS NOT NULL)`,
+      `(ends_at >= NOW() OR (rrule IS NOT NULL AND series_materialized = FALSE))`,
     ];
 
     if (params.subjectMode === 'space' && params.scopeType === 'space' && params.scopeId) {
@@ -523,7 +956,7 @@ export class CalendarRepository {
       }
     }
 
-    queryParams.push(safeLimit);
+    queryParams.push(fetchLimit);
     const limitIdx = queryParams.length;
 
     const sql = `

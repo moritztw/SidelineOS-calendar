@@ -117,8 +117,108 @@ export function formatRRuleHumanDe(rrule: string | null | undefined): string {
   return `${every}${days}${limit}`;
 }
 
+export interface SeriesOccurrenceWindow {
+  startsAt: string;
+  endsAt: string;
+}
+
+/**
+ * Erzeugt die konkreten Einzeltermin-Zeitfenster für die persistente
+ * Materialisierung einer Terminserie (jeder Termin erhält eine eigene DB-Zeile & ID).
+ */
+export function generateSeriesOccurrenceDates(
+  startsAt: string,
+  endsAt: string,
+  rrule: string | null | undefined,
+  maxDefault = 52,
+): SeriesOccurrenceWindow[] {
+  const baseStart = new Date(startsAt);
+  const baseEnd = new Date(endsAt);
+  const durationMs = Math.max(0, baseEnd.getTime() - baseStart.getTime());
+
+  const parsed = parseRRule(rrule);
+  if (!parsed) {
+    return [{ startsAt: baseStart.toISOString(), endsAt: baseEnd.toISOString() }];
+  }
+
+  const maxOccurrences = Math.min(Math.max(1, parsed.count ?? maxDefault), 104);
+  const defaultHardEnd = new Date(baseStart);
+  defaultHardEnd.setFullYear(defaultHardEnd.getFullYear() + 2);
+  const hardEnd = parsed.until && parsed.until < defaultHardEnd ? parsed.until : defaultHardEnd;
+
+  const windows: SeriesOccurrenceWindow[] = [];
+
+  if (parsed.freq === 'WEEKLY') {
+    const activeDays =
+      parsed.byDay.length > 0
+        ? parsed.byDay.map((d) => WEEKDAY_TO_JS[d])
+        : [baseStart.getDay()];
+
+    const cursorWeekStart = new Date(baseStart);
+    const dayOffset = (cursorWeekStart.getDay() + 6) % 7;
+    cursorWeekStart.setDate(cursorWeekStart.getDate() - dayOffset);
+
+    let weekGuard = 0;
+    while (windows.length < maxOccurrences && weekGuard < 200) {
+      weekGuard += 1;
+      for (let d = 0; d < 7; d += 1) {
+        const candidate = new Date(cursorWeekStart);
+        candidate.setDate(cursorWeekStart.getDate() + d);
+        candidate.setHours(
+          baseStart.getHours(),
+          baseStart.getMinutes(),
+          baseStart.getSeconds(),
+          baseStart.getMilliseconds(),
+        );
+
+        if (candidate < baseStart) continue;
+        if (!activeDays.includes(candidate.getDay())) continue;
+        if (candidate > hardEnd) {
+          weekGuard = 999;
+          break;
+        }
+
+        const candidateEnd = new Date(candidate.getTime() + durationMs);
+        windows.push({
+          startsAt: candidate.toISOString(),
+          endsAt: candidateEnd.toISOString(),
+        });
+        if (windows.length >= maxOccurrences) break;
+      }
+      cursorWeekStart.setDate(cursorWeekStart.getDate() + 7 * parsed.interval);
+    }
+
+    return windows.length > 0
+      ? windows
+      : [{ startsAt: baseStart.toISOString(), endsAt: baseEnd.toISOString() }];
+  }
+
+  const cursor = new Date(baseStart);
+  let guard = 0;
+  while (windows.length < maxOccurrences && guard < 260) {
+    guard += 1;
+    if (cursor > hardEnd) break;
+    const candidateEnd = new Date(cursor.getTime() + durationMs);
+    windows.push({
+      startsAt: cursor.toISOString(),
+      endsAt: candidateEnd.toISOString(),
+    });
+    if (parsed.freq === 'DAILY') {
+      cursor.setDate(cursor.getDate() + parsed.interval);
+    } else {
+      cursor.setMonth(cursor.getMonth() + parsed.interval);
+    }
+  }
+
+  return windows.length > 0
+    ? windows
+    : [{ startsAt: baseStart.toISOString(), endsAt: baseEnd.toISOString() }];
+}
+
 /**
  * Expandiert wiederkehrende RFC-5545-Termine sauber innerhalb eines Zielzeitraums.
+ * Bereits persistierte Einzeltermine (`seriesMaterialized` oder `recurrenceParentId`)
+ * werden nicht erneut virtuell dupliziert.
  */
 export function expandEventOccurrences(
   event: CalendarEvent,
@@ -129,6 +229,20 @@ export function expandEventOccurrences(
   const baseStart = new Date(event.startsAt);
   const baseEnd = new Date(event.endsAt);
   const durationMs = Math.max(0, baseEnd.getTime() - baseStart.getTime());
+
+  if (event.seriesMaterialized || event.recurrenceParentId) {
+    if (baseEnd < rangeStart || baseStart > rangeEnd) return [];
+    return [
+      {
+        ...event,
+        occurrenceId: event.id,
+        occurrenceStart: baseStart.toISOString(),
+        occurrenceEnd: baseEnd.toISOString(),
+        isRecurringInstance: Boolean(event.recurrenceParentId),
+        grantedViaSpaceId: grantedViaSpaceId ?? null,
+      },
+    ];
+  }
 
   const parsed = parseRRule(event.rrule);
   if (!parsed) {

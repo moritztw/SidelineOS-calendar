@@ -562,3 +562,52 @@ textarea.sl-p-calendar-field-input.sl-input {
 .sl-p-calendar-embed-full {
   padding: 1.25rem;
 }
+
+.sl-p-calendar-embed-upcoming {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.sl-p-calendar-embed-upcoming-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.25rem;
+}
+
+.sl-p-calendar-today-tag {
+  display: inline-block;
+  margin-left: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--sl-accent, #1d4ed8);
+}
+
+.sl-p-calendar-series-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.875rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--sl-border-strong, #cbd5e1);
+  background-color: var(--sl-surface-2, #f8fafc);
+}
+
+.sl-p-calendar-series-scope-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.sl-p-calendar-series-scope-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--sl-text, #1e293b);
+  cursor: pointer;
+}
+

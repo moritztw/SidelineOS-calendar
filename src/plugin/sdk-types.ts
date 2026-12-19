@@ -611,6 +611,8 @@ export type CalendarEventCategory =
   | 'tournament'
   | 'general';
 
+export type SeriesMutationScope = 'single' | 'future' | 'all';
+
 export interface CalendarEvent {
   id: string;
   ownerScopeType: ScopeTyp;
@@ -625,6 +627,7 @@ export interface CalendarEvent {
   timezone: string;
   rrule: string | null;
   recurrenceParentId: string | null;
+  seriesMaterialized?: boolean;
   status: CalendarEventStatus;
   accentColor: string | null;
   createdBy: string;
@@ -668,6 +671,7 @@ export interface UpdateCalendarEventInput {
   rrule?: string | null;
   status?: CalendarEventStatus;
   accentColor?: string | null;
+  applyToSeries?: SeriesMutationScope;
 }
 
 export interface IcalFeedRecord {

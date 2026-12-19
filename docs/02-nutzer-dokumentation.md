@@ -23,12 +23,22 @@ In der linken Navigation stehen drei Bereiche bereit:
 ## Termine erstellen und bearbeiten
 
 1. Klicke oben rechts auf **Neuer Termin**.
-2. Vergib einen Titel, wähle Kategorie (z. B. *Training*, *Spiel*, *Meeting*), Start- und Endzeit sowie optional Ort, Beschreibung und Wiederholung (wöchentlich, alle 2 Wochen oder monatlich).
+2. Vergib einen Titel, wähle Kategorie (z. B. *Training*, *Spiel*, *Meeting*), Start- und Endzeit sowie optional Ort, Beschreibung und Wiederholung (täglich, wöchentlich oder monatlich).
 3. Speichere den Termin. Mitglieder des entsprechenden Bereichs erhalten automatisch eine Benachrichtigung.
+
+### Serientermine (Einzeltermine mit eigenem Status & Anhängen)
+
+Bei wiederkehrenden Terminen wird jeder Termin der Serie als eigenständiger Einzeltermin angelegt. Dadurch hat jeder Termin:
+
+- einen eigenen Status (*Geplant*, *Vorläufig* oder *Abgesagt*),
+- eigene Zu-/Absagen und Anmeldefristen (über das Anwesenheits-Plugin),
+- eigene angeheftete Entities (*Anhänge*).
+
+Beim **Bearbeiten**, **Absagen** oder **Löschen** eines Serientermins kannst du auswählen, ob die Aktion nur für **diesen Einzeltermin**, **ab diesem Termin** oder für die **ganze Serie** gelten soll.
 
 ### Termine absagen
 
-Statt einen Termin zu löschen, kannst du in der Detailansicht auf **Absagen** klicken und optional einen Grund angeben. Der Termin bleibt als *Abgesagt* sichtbar, und alle Beteiligten werden informiert.
+Statt einen Termin zu löschen, kannst du in der Detailansicht auf **Absagen** klicken. Der Termin bleibt als *Abgesagt* sichtbar, und alle Beteiligten werden informiert.
 
 ## Termine in externen Kalender-Apps abonnieren
 

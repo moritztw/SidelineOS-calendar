@@ -95,7 +95,7 @@ export function serializeEventsToIcs(
     lines.push(`STATUS:${mapStatusToIcs(event.status)}`);
     lines.push(`CATEGORIES:${escapeIcsText(event.category.toUpperCase())}`);
     lines.push(`URL:sideline://calendar/event/${event.id}`);
-    if (event.rrule) {
+    if (event.rrule && !event.seriesMaterialized && !event.recurrenceParentId) {
       lines.push(`RRULE:${event.rrule.replace(/^RRULE:/i, '')}`);
     }
     lines.push(`LAST-MODIFIED:${formatUtcTimestamp(event.updatedAt)}`);
