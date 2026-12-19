@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Calendar, Download, Plus, Repeat, Search } from 'lucide-react';
 import type {
   CalendarEvent,
@@ -6,6 +6,7 @@ import type {
   CalendarEventOccurrence,
   MemberSpaceContext,
   PluginScopeType,
+  RenderEntitySlotsParams,
 } from '../sdk-types';
 import { expandEventOccurrences, formatRRuleHumanDe } from '../backend/rrule';
 import {
@@ -25,6 +26,7 @@ interface AgendaViewProps {
   enabledSpaceFilterIds: ReadonlySet<string>;
   onToggleSpaceFilter: (spaceKey: string) => void;
   canWrite: boolean;
+  renderEntitySlots?: (params: RenderEntitySlotsParams) => React.ReactNode;
   onOpenEvent: (eventId: string) => void;
   onExportEventIcs: (event: CalendarEvent) => void;
   onCreateEvent: () => void;
@@ -38,6 +40,7 @@ export function AgendaView({
   enabledSpaceFilterIds,
   onToggleSpaceFilter,
   canWrite,
+  renderEntitySlots,
   onOpenEvent,
   onExportEventIcs,
   onCreateEvent,
@@ -328,6 +331,35 @@ export function AgendaView({
                         </button>
 
                         <div className="sl-p-calendar-header-actions shrink-0">
+                          {renderEntitySlots && (
+                            <div className="sl-p-calendar-slot-row">
+                              {renderEntitySlots({
+                                entityType: 'event',
+                                entityUri: `sideline://calendar/event/${occ.id}`,
+                                entityId: occ.id,
+                                entityTitle: occ.title,
+                                spaceId:
+                                  occ.ownerScopeType === 'space'
+                                    ? occ.ownerScopeId
+                                    : null,
+                                region: 'badge',
+                                entityMeta: {
+                                  eventId: occ.id,
+                                  title: occ.title,
+                                  startsAt: occ.occurrenceStart,
+                                  endsAt: occ.occurrenceEnd,
+                                  location: occ.location,
+                                  status: occ.status,
+                                  spaceId:
+                                    occ.ownerScopeType === 'space'
+                                      ? occ.ownerScopeId
+                                      : null,
+                                  category: occ.category,
+                                  allDay: occ.allDay,
+                                },
+                              })}
+                            </div>
+                          )}
                           <button
                             type="button"
                             onClick={() => onExportEventIcs(occ)}

@@ -1,16 +1,23 @@
 import manifest from './plugin/manifest';
 import {
   definiereBackendPlugin,
+  type CalendarEvent,
   type CalendarEventCategory,
   type CalendarEventStatus,
+  type EntityPresetSubjectMode,
+  type EntitySummaryField,
+  type MemberSpaceSummary,
+  type PickableEntityItem,
   type PluginBackendKontext,
   type PluginHttpRequest,
   type PluginHttpResponse,
   type PluginMigrationDef,
   type PluginSearchResultItem,
   type PrincipalRef,
+  type ResolvedEntitySummary,
   type ScopeTyp,
 } from './plugin/sdk-types';
+import { formatRRuleHumanDe } from './plugin/backend/rrule';
 import { CalendarRepository } from './plugin/backend/repository';
 import {
   assertCanManageFeeds,
@@ -219,6 +226,73 @@ function formatDateTimeDe(iso: string): string {
     timeStyle: 'short',
     timeZone: 'Europe/Berlin',
   }).format(new Date(iso));
+}
+
+function formatDateRangeSummaryDe(ev: CalendarEvent): string {
+  if (ev.allDay) {
+    return `${new Intl.DateTimeFormat('de-DE', {
+      dateStyle: 'medium',
+      timeZone: 'Europe/Berlin',
+    }).format(new Date(ev.startsAt))} · Ganztägig`;
+  }
+  const start = new Date(ev.startsAt);
+  const end = new Date(ev.endsAt);
+  const datePart = new Intl.DateTimeFormat('de-DE', {
+    weekday: 'short',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'Europe/Berlin',
+  }).format(start);
+  const timeFmt = new Intl.DateTimeFormat('de-DE', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Europe/Berlin',
+  });
+  return `${datePart}, ${timeFmt.format(start)}–${timeFmt.format(end)}`;
+}
+
+const EVENT_CATEGORY_LABELS_DE: Record<CalendarEventCategory, string> = {
+  training: 'Training',
+  match: 'Spiel',
+  meeting: 'Meeting',
+  tournament: 'Turnier',
+  general: 'Allgemein',
+};
+
+const EVENT_STATUS_LABELS_DE: Record<CalendarEventStatus, string> = {
+  SCHEDULED: 'Geplant',
+  TENTATIVE: 'Vorläufig',
+  CANCELLED: 'Abgesagt',
+};
+
+function buildEventSummaryFields(
+  ev: CalendarEvent,
+  space: MemberSpaceSummary | null,
+): EntitySummaryField[] {
+  const fields: EntitySummaryField[] = [
+    { label: 'Zeitraum', value: formatDateRangeSummaryDe(ev) },
+    { label: 'Kategorie', value: EVENT_CATEGORY_LABELS_DE[ev.category] ?? ev.category },
+    { label: 'Bereich', value: space?.name ?? 'Persönlich' },
+    { label: 'Status', value: EVENT_STATUS_LABELS_DE[ev.status] ?? ev.status },
+  ];
+  if (ev.location) {
+    fields.push({ label: 'Ort', value: ev.location });
+  }
+  if (ev.rrule) {
+    fields.push({ label: 'Wiederholung', value: formatRRuleHumanDe(ev.rrule) });
+  }
+  return fields.slice(0, 6);
+}
+
+function parseEventIdFromUri(uri: string, fallbackId: string): string {
+  const match = /\/calendar\/event\/([^/?#]+)/i.exec(uri);
+  return match?.[1] ? decodeURIComponent(match[1]) : fallbackId;
+}
+
+function parsePresetIdFromUri(uri: string, fallbackId: string): string {
+  const match = /\/calendar\/preset\/([^/?#]+)/i.exec(uri);
+  return match?.[1] ? decodeURIComponent(match[1]) : fallbackId;
 }
 
 async function emitMetricSafe(
@@ -709,6 +783,247 @@ const calendarBackendPlugin = definiereBackendPlugin({
         badge: space?.name ?? 'Persönlich',
       };
     });
+  },
+
+  async listPickableEntities(params, ctx): Promise<readonly PickableEntityItem[]> {
+    if (params.entityType && params.entityType !== 'event') {
+      return [];
+    }
+
+    const repo = new CalendarRepository(ctx.db);
+    const userUuid = resolveUserId(ctx);
+    const memberSpaces = ctx.memberSpaces ?? [];
+    const memberSpaceIds = memberSpaces.map((s) => s.spaceId);
+    const accessibleGrants = ctx.grants
+      ? await ctx.grants.listAccessibleForCurrentUser('event')
+      : [];
+    const grantedEventIds = accessibleGrants.map((g) => g.resourceId);
+
+    const scopeType: ScopeTyp =
+      ctx.activeScope?.type === 'space' && (ctx.activeScope.spaceId || ctx.space?.id)
+        ? 'space'
+        : 'user';
+    const scopeId =
+      scopeType === 'space'
+        ? ctx.activeScope?.spaceId ?? ctx.space?.id ?? ''
+        : userUuid;
+
+    const events = await repo.listPickableEvents(
+      {
+        query: params.query ?? '',
+        limit: params.limit ?? 20,
+        scopeType,
+        scopeId,
+      },
+      {
+        userId: userUuid,
+        memberSpaceIds,
+        grantedEventIds,
+      },
+    );
+
+    const spaceById = new Map(memberSpaces.map((s) => [s.spaceId, s]));
+
+    return events.map((ev): PickableEntityItem => {
+      const space =
+        ev.ownerScopeType === 'space' ? spaceById.get(ev.ownerScopeId) ?? null : null;
+      return {
+        uri: `sideline://calendar/event/${ev.id}`,
+        pluginId: 'calendar',
+        entityType: 'event',
+        kind: 'item',
+        id: ev.id,
+        title: ev.title,
+        subtitle: `${formatDateRangeSummaryDe(ev)}${ev.location ? ` · ${ev.location}` : ''}`,
+        badge: EVENT_CATEGORY_LABELS_DE[ev.category] ?? ev.category,
+        icon: 'calendar',
+        thumbnailUrl: null,
+        accentColor: ev.accentColor ?? space?.accentColor ?? '#475569',
+        spaceId: ev.ownerScopeType === 'space' ? ev.ownerScopeId : null,
+        updatedAt: ev.updatedAt,
+      };
+    });
+  },
+
+  async resolveEntities(params, ctx): Promise<readonly ResolvedEntitySummary[]> {
+    const requests = (params.requests ?? []).slice(0, 50);
+    if (requests.length === 0) return [];
+
+    const repo = new CalendarRepository(ctx.db);
+    const userUuid = resolveUserId(ctx);
+    const memberSpaces = ctx.memberSpaces ?? [];
+    const memberSpaceIds = memberSpaces.map((s) => s.spaceId);
+    const accessibleGrants = ctx.grants
+      ? await ctx.grants.listAccessibleForCurrentUser('event')
+      : [];
+    const grantedEventIds = accessibleGrants.map((g) => g.resourceId);
+    const spaceById = new Map(memberSpaces.map((s) => [s.spaceId, s]));
+
+    const eventIdsToFetch = Array.from(
+      new Set(
+        requests
+          .filter(
+            (r) =>
+              r.entityType === 'event' ||
+              /\/calendar\/event\//i.test(r.uri),
+          )
+          .map((r) => parseEventIdFromUri(r.uri, r.id))
+          .filter(Boolean),
+      ),
+    );
+
+    const [accessibleEvents, existingEventIds] =
+      eventIdsToFetch.length > 0
+        ? await Promise.all([
+            repo.listEventsByIds(eventIdsToFetch, {
+              userId: userUuid,
+              memberSpaceIds,
+              grantedEventIds,
+            }),
+            repo.findExistingEventIds(eventIdsToFetch),
+          ])
+        : [[], new Set<string>()];
+
+    const accessibleById = new Map(accessibleEvents.map((ev) => [ev.id, ev]));
+
+    const activeScopeType: ScopeTyp =
+      ctx.activeScope?.type === 'space' && (ctx.activeScope.spaceId || ctx.space?.id)
+        ? 'space'
+        : 'user';
+    const activeScopeId =
+      activeScopeType === 'space'
+        ? ctx.activeScope?.spaceId ?? ctx.space?.id ?? ''
+        : userUuid;
+
+    const results: ResolvedEntitySummary[] = [];
+
+    for (const req of requests) {
+      const isPreset =
+        req.entityType === 'preset' || /\/calendar\/preset\//i.test(req.uri);
+
+      if (isPreset) {
+        const presetId = parsePresetIdFromUri(req.uri, req.id);
+        if (presetId !== 'upcoming-events') {
+          results.push({
+            uri: req.uri,
+            pluginId: 'calendar',
+            entityType: 'preset',
+            kind: 'preset',
+            id: presetId,
+            accessible: false,
+            title: 'Unbekannte Kalender-Ansicht',
+            unavailableReason: 'NOT_FOUND',
+          });
+          continue;
+        }
+
+        const effectiveSubjectMode: EntityPresetSubjectMode =
+          req.subjectMode ?? (activeScopeType === 'space' ? 'space' : 'viewer');
+
+        const upcoming = await repo.listUpcomingEventsForPreset(
+          {
+            scopeType: activeScopeType,
+            scopeId: activeScopeId,
+            subjectMode: effectiveSubjectMode,
+            subjectUserUuid: req.subjectUserUuid ?? null,
+            limit: 5,
+          },
+          {
+            userId: userUuid,
+            memberSpaceIds,
+            grantedEventIds,
+          },
+        );
+
+        const summaryFields: EntitySummaryField[] = upcoming.slice(0, 5).map((ev) => ({
+          label: formatDateTimeDe(ev.startsAt),
+          value: ev.location ? `${ev.title} · ${ev.location}` : ev.title,
+        }));
+
+        const scopeLabel =
+          activeScopeType === 'space'
+            ? ctx.space?.name ?? spaceById.get(activeScopeId)?.name ?? 'Kalender'
+            : 'Mein Kalender';
+
+        results.push({
+          uri: req.uri || 'sideline://calendar/preset/upcoming-events',
+          pluginId: 'calendar',
+          entityType: 'preset',
+          kind: 'preset',
+          id: 'upcoming-events',
+          accessible: true,
+          title: 'Nächste Termine',
+          subtitle:
+            upcoming.length === 0
+              ? 'Keine anstehenden Termine'
+              : `${upcoming.length} anstehende ${upcoming.length === 1 ? 'Termin' : 'Termine'} · ${scopeLabel}`,
+          badge: scopeLabel,
+          icon: 'calendar',
+          thumbnailUrl: null,
+          accentColor:
+            activeScopeType === 'space'
+              ? ctx.space?.accentColor ?? spaceById.get(activeScopeId)?.accentColor ?? '#1d4ed8'
+              : '#475569',
+          spaceId: activeScopeType === 'space' ? activeScopeId : null,
+          summaryFields,
+          data: {
+            presetId: 'upcoming-events',
+            scopeType: activeScopeType,
+            scopeLabel,
+            subjectMode: effectiveSubjectMode,
+            events: upcoming,
+          },
+        });
+        continue;
+      }
+
+      // Standard-Item: Termin (`event`)
+      const eventId = parseEventIdFromUri(req.uri, req.id);
+      const ev = accessibleById.get(eventId);
+      if (!ev) {
+        const exists = existingEventIds.has(eventId);
+        results.push({
+          uri: req.uri || `sideline://calendar/event/${eventId}`,
+          pluginId: 'calendar',
+          entityType: 'event',
+          kind: 'item',
+          id: eventId,
+          accessible: false,
+          title: exists ? 'Geschützter Inhalt' : 'Termin nicht gefunden',
+          unavailableReason: exists ? 'FORBIDDEN' : 'NOT_FOUND',
+        });
+        continue;
+      }
+
+      const space =
+        ev.ownerScopeType === 'space' ? spaceById.get(ev.ownerScopeId) ?? null : null;
+
+      results.push({
+        uri: `sideline://calendar/event/${ev.id}`,
+        pluginId: 'calendar',
+        entityType: 'event',
+        kind: 'item',
+        id: ev.id,
+        accessible: true,
+        title: ev.title,
+        subtitle: `${formatDateRangeSummaryDe(ev)}${ev.location ? ` · ${ev.location}` : ''}`,
+        badge:
+          ev.status === 'CANCELLED'
+            ? 'Abgesagt'
+            : EVENT_CATEGORY_LABELS_DE[ev.category] ?? ev.category,
+        icon: 'calendar',
+        thumbnailUrl: null,
+        accentColor: ev.accentColor ?? space?.accentColor ?? '#475569',
+        spaceId: ev.ownerScopeType === 'space' ? ev.ownerScopeId : null,
+        summaryFields: buildEventSummaryFields(ev, space),
+        data: {
+          event: ev,
+          spaceName: space?.name ?? 'Persönlich',
+        },
+      });
+    }
+
+    return results;
   },
 });
 

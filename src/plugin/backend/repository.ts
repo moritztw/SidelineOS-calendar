@@ -357,6 +357,186 @@ export class CalendarRepository {
     return result.rows.map(mapEventRow);
   }
 
+  async listEventsByIds(
+    eventIds: ReadonlyArray<string>,
+    access: {
+      userId: string;
+      memberSpaceIds: ReadonlyArray<string>;
+      grantedEventIds?: ReadonlyArray<string>;
+    },
+  ): Promise<CalendarEvent[]> {
+    if (eventIds.length === 0) return [];
+    const sql = `
+      SELECT *
+      FROM plugin_calendar.events
+      WHERE id = ANY($1::text[])
+        AND (
+          (owner_scope_type = 'user' AND owner_scope_id = $2)
+          OR (owner_scope_type = 'space' AND owner_scope_id = ANY($3::text[]))
+          OR id = ANY($4::text[])
+        )
+    `;
+    const result = await this.db.query<EventRow>(sql, [
+      eventIds,
+      access.userId,
+      access.memberSpaceIds,
+      access.grantedEventIds ?? [],
+    ]);
+    return result.rows.map(mapEventRow);
+  }
+
+  async findExistingEventIds(
+    eventIds: ReadonlyArray<string>,
+  ): Promise<Set<string>> {
+    if (eventIds.length === 0) return new Set();
+    const sql = `
+      SELECT id
+      FROM plugin_calendar.events
+      WHERE id = ANY($1::text[])
+    `;
+    const result = await this.db.query<{ id: string }>(sql, [eventIds]);
+    return new Set(result.rows.map((r) => r.id));
+  }
+
+  async listPickableEvents(
+    params: {
+      query: string;
+      limit: number;
+      scopeType: PluginScopeType;
+      scopeId: string;
+    },
+    access: {
+      userId: string;
+      memberSpaceIds: ReadonlyArray<string>;
+      grantedEventIds?: ReadonlyArray<string>;
+    },
+  ): Promise<CalendarEvent[]> {
+    const safeLimit = Math.min(Math.max(1, params.limit || 20), 50);
+    const cleaned = params.query.trim();
+    const granted = access.grantedEventIds ?? [];
+
+    const scopeParams: unknown[] =
+      params.scopeType === 'space'
+        ? [params.scopeId, granted]
+        : [access.userId, access.memberSpaceIds, granted];
+
+    const scopeWhere =
+      params.scopeType === 'space'
+        ? `((owner_scope_type = 'space' AND owner_scope_id = $1) OR id = ANY($2::text[]))`
+        : `((owner_scope_type = 'user' AND owner_scope_id = $1) OR (owner_scope_type = 'space' AND owner_scope_id = ANY($2::text[])) OR id = ANY($3::text[]))`;
+
+    if (cleaned) {
+      const qIdx = scopeParams.length + 1;
+      const likeIdx = scopeParams.length + 2;
+      const limitIdx = scopeParams.length + 3;
+      const sql = `
+        SELECT *
+        FROM plugin_calendar.events
+        WHERE ${scopeWhere}
+          AND (
+            to_tsvector('german', coalesce(title, '') || ' ' || coalesce(location, '') || ' ' || coalesce(description, ''))
+              @@ plainto_tsquery('german', $${qIdx})
+            OR title ILIKE $${likeIdx}
+            OR location ILIKE $${likeIdx}
+          )
+        ORDER BY
+          CASE WHEN ends_at >= NOW() THEN 0 ELSE 1 END ASC,
+          starts_at ASC
+        LIMIT $${limitIdx}
+      `;
+      const result = await this.db.query<EventRow>(sql, [
+        ...scopeParams,
+        cleaned,
+        `%${cleaned}%`,
+        safeLimit,
+      ]);
+      return result.rows.map(mapEventRow);
+    }
+
+    const limitIdx = scopeParams.length + 1;
+    const sql = `
+      SELECT *
+      FROM plugin_calendar.events
+      WHERE ${scopeWhere}
+      ORDER BY
+        CASE WHEN ends_at >= NOW() AND status <> 'CANCELLED' THEN 0 ELSE 1 END ASC,
+        CASE WHEN ends_at >= NOW() THEN starts_at END ASC NULLS LAST,
+        updated_at DESC
+      LIMIT $${limitIdx}
+    `;
+    const result = await this.db.query<EventRow>(sql, [...scopeParams, safeLimit]);
+    return result.rows.map(mapEventRow);
+  }
+
+  async listUpcomingEventsForPreset(
+    params: {
+      scopeType: PluginScopeType;
+      scopeId: string;
+      subjectMode: 'viewer' | 'space' | 'pin_creator' | 'member';
+      subjectUserUuid?: string | null;
+      limit?: number;
+    },
+    access: {
+      userId: string;
+      memberSpaceIds: ReadonlyArray<string>;
+      grantedEventIds?: ReadonlyArray<string>;
+    },
+  ): Promise<CalendarEvent[]> {
+    const safeLimit = Math.min(Math.max(1, params.limit ?? 5), 20);
+    const granted = access.grantedEventIds ?? [];
+
+    // Immer strikte Leserechtsprüfung des aktuellen Betrachters (ctx.user)
+    const queryParams: unknown[] = [
+      access.userId,
+      access.memberSpaceIds,
+      granted,
+    ];
+    const clauses: string[] = [
+      `(
+        (owner_scope_type = 'user' AND owner_scope_id = $1)
+        OR (owner_scope_type = 'space' AND owner_scope_id = ANY($2::text[]))
+        OR id = ANY($3::text[])
+      )`,
+      `status <> 'CANCELLED'`,
+      `(ends_at >= NOW() OR rrule IS NOT NULL)`,
+    ];
+
+    if (params.subjectMode === 'space' && params.scopeType === 'space' && params.scopeId) {
+      queryParams.push(params.scopeId);
+      const spaceIdx = queryParams.length;
+      clauses.push(
+        `((owner_scope_type = 'space' AND owner_scope_id = $${spaceIdx}) OR id = ANY($3::text[]))`,
+      );
+    } else if (
+      (params.subjectMode === 'pin_creator' || params.subjectMode === 'member') &&
+      params.subjectUserUuid
+    ) {
+      queryParams.push(params.subjectUserUuid);
+      const creatorIdx = queryParams.length;
+      clauses.push(`created_by = $${creatorIdx}`);
+      if (params.scopeType === 'space' && params.scopeId) {
+        queryParams.push(params.scopeId);
+        const spaceIdx = queryParams.length;
+        clauses.push(
+          `((owner_scope_type = 'space' AND owner_scope_id = $${spaceIdx}) OR id = ANY($3::text[]))`,
+        );
+      }
+    }
+
+    queryParams.push(safeLimit);
+    const limitIdx = queryParams.length;
+
+    const sql = `
+      SELECT *
+      FROM plugin_calendar.events
+      WHERE ${clauses.join(' AND ')}
+      ORDER BY starts_at ASC
+      LIMIT $${limitIdx}
+    `;
+    const result = await this.db.query<EventRow>(sql, queryParams);
+    return result.rows.map(mapEventRow);
+  }
+
   async listFeeds(scopeType: PluginScopeType, scopeId: string): Promise<IcalFeedRecord[]> {
     const sql = `
       SELECT *

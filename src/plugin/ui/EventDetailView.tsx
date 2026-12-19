@@ -16,6 +16,7 @@ import type {
   CalendarEvent,
   GrantRecord,
   MemberSpaceContext,
+  RenderEntityAttachmentsOptions,
   RenderEntitySlotsParams,
 } from '../sdk-types';
 import { formatRRuleHumanDe } from '../backend/rrule';
@@ -32,7 +33,10 @@ interface EventDetailViewProps {
   grants: ReadonlyArray<GrantRecord>;
   canWrite: boolean;
   writeBlockedReason: string | null;
-  renderEntitySlots: (params: RenderEntitySlotsParams) => React.ReactNode;
+  renderEntitySlots?: (params: RenderEntitySlotsParams) => React.ReactNode;
+  renderEntityAttachments?: (
+    options: RenderEntityAttachmentsOptions,
+  ) => React.ReactNode;
   onBack: () => void;
   onEdit: () => void;
   onCancelEvent: () => void;
@@ -49,6 +53,7 @@ export function EventDetailView({
   canWrite,
   writeBlockedReason,
   renderEntitySlots,
+  renderEntityAttachments,
   onBack,
   onEdit,
   onCancelEvent,
@@ -61,6 +66,8 @@ export function EventDetailView({
   const [selectedShareSpace, setSelectedShareSpace] = useState<string>('');
 
   const entityUri = `sideline://calendar/event/${event.id}`;
+  const eventSpaceId =
+    event.ownerScopeType === 'space' ? event.ownerScopeId : undefined;
   const spaceInfo = resolveEventSpace(
     event.ownerScopeType,
     event.ownerScopeId,
@@ -80,15 +87,13 @@ export function EventDetailView({
     window.setTimeout(() => setCopiedUri(false), 1800);
   };
 
-  const eventSpaceId =
-    event.ownerScopeType === 'space' ? event.ownerScopeId : null;
-
-  const renderedSlots = renderEntitySlots({
+  // Gemeinsamer Entity-Slot-Kontext (Säule 2: Kontext-Funktionen nach Region)
+  const baseSlotParams: Omit<RenderEntitySlotsParams, 'region'> = {
     entityType: 'event',
     entityUri,
     entityId: event.id,
     entityTitle: event.title,
-    spaceId: eventSpaceId,
+    ...(eventSpaceId ? { spaceId: eventSpaceId } : {}),
     entityMeta: {
       eventId: event.id,
       title: event.title,
@@ -96,15 +101,50 @@ export function EventDetailView({
       endsAt: event.endsAt,
       location: event.location,
       status: event.status,
-      spaceId: eventSpaceId,
+      spaceId: eventSpaceId ?? null,
       category: event.category,
       allDay: event.allDay,
+      rrule: event.rrule,
+      recurrenceParentId: event.recurrenceParentId,
     },
+  };
+
+  const headerActionSlots = renderEntitySlots?.({
+    ...baseSlotParams,
+    region: 'header-action',
+  });
+  const badgeSlots = renderEntitySlots?.({
+    ...baseSlotParams,
+    region: 'badge',
+  });
+  const sidebarSlots = renderEntitySlots?.({
+    ...baseSlotParams,
+    region: 'sidebar',
+  });
+  const panelSlots = renderEntitySlots?.({
+    ...baseSlotParams,
+    region: 'panel',
+  });
+  const tabSlots = renderEntitySlots?.({
+    ...baseSlotParams,
+    region: 'tab',
   });
 
+  // Säule 1: Einheitlicher Anhangs-Bereich über Core (`core.entity_links`)
+  const attachmentsSection = renderEntityAttachments?.({
+    sourceUri: entityUri,
+    ...(eventSpaceId ? { spaceId: eventSpaceId } : {}),
+    title: 'Anhänge',
+    addButtonLabel: 'Anhang hinzufügen',
+    allowedKinds: ['item'],
+    editable: canWrite,
+  });
+
+  const hasSidebar = Boolean(sidebarSlots);
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="sl-p-calendar-stack-lg">
+      <div className="sl-p-calendar-header">
         <button
           type="button"
           onClick={onBack}
@@ -114,7 +154,11 @@ export function EventDetailView({
           Zurück zum Kalender
         </button>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="sl-p-calendar-header-actions">
+          {headerActionSlots && (
+            <div className="sl-p-calendar-slot-row">{headerActionSlots}</div>
+          )}
+
           <button
             type="button"
             onClick={onExportIcs}
@@ -165,155 +209,187 @@ export function EventDetailView({
         </div>
       )}
 
-      <article className="sl-panel p-6 sl-p-calendar-stack-md">
-        <div className="space-y-2">
-          <div className="sl-p-calendar-inline-meta text-xs text-sl-muted">
-            <span className="inline-flex items-center gap-1.5 font-medium text-sl-text">
-              <span
-                className="sl-p-calendar-swatch-md"
-                style={{ backgroundColor: spaceInfo.accentColor }}
-              />
-              {spaceInfo.label}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>{CATEGORY_LABELS_DE[event.category]}</span>
-            <span aria-hidden="true">·</span>
-            <span
-              style={{
-                fontWeight: 500,
-                color:
-                  event.status === 'CANCELLED'
-                    ? 'var(--sl-danger, #b91c1c)'
-                    : event.status === 'TENTATIVE'
-                      ? 'var(--sl-warning, #b45309)'
-                      : 'var(--sl-success, #15803d)',
-              }}
-            >
-              {STATUS_LABELS_DE[event.status]}
-            </span>
-          </div>
-
-          <h1
-            className={`font-display text-2xl font-semibold tracking-tight ${
-              event.status === 'CANCELLED'
-                ? 'text-sl-subtle line-through'
-                : 'text-sl-heading'
-            }`}
-          >
-            {event.title}
-          </h1>
-        </div>
-
-        <dl className="sl-p-calendar-meta-grid text-sm">
-          <div>
-            <dt className="text-xs text-sl-muted">Zeitraum ({event.timezone})</dt>
-            <dd className="mt-1 font-medium text-sl-heading tabular-nums">
-              {formatFullDateTimeDe(event.startsAt, event.endsAt, event.allDay)}
-            </dd>
-          </div>
-
-          <div>
-            <dt className="text-xs text-sl-muted">Ort</dt>
-            <dd className="mt-1 flex items-center gap-1.5 font-medium text-sl-heading">
-              <MapPin className="h-3.5 w-3.5 text-sl-subtle shrink-0" />
-              <span>{event.location || 'Kein Ort hinterlegt'}</span>
-            </dd>
-          </div>
-
-          <div>
-            <dt className="text-xs text-sl-muted">Wiederholung</dt>
-            <dd className="mt-1 flex items-center gap-1.5 font-medium text-sl-heading">
-              <Repeat className="h-3.5 w-3.5 text-sl-subtle shrink-0" />
-              <span>{formatRRuleHumanDe(event.rrule)}</span>
-            </dd>
-          </div>
-        </dl>
-
-        {event.description && (
-          <div>
-            <h2 className="text-xs font-medium text-sl-muted">Beschreibung</h2>
-            <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-sl-text whitespace-pre-line">
-              {event.description}
-            </p>
-          </div>
-        )}
-
-        <div className="flex flex-col gap-3 border-t border-sl-border pt-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-2 text-xs text-sl-muted min-w-0">
-            <Link2 className="h-3.5 w-3.5 text-sl-subtle shrink-0" />
-            <span className="shrink-0">Direktlink:</span>
-            <code className="truncate rounded bg-sl-surface-2 px-2 py-0.5 font-mono text-xs text-sl-text">
-              {entityUri}
-            </code>
-            <button
-              type="button"
-              onClick={handleCopyUri}
-              className="sl-btn-ghost py-1 px-2 text-xs text-sl-accent"
-            >
-              {copiedUri ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copiedUri ? 'Kopiert' : 'Kopieren'}
-            </button>
-          </div>
-
-          {event.ownerScopeType === 'space' && (
-            <div className="flex flex-wrap items-center gap-2">
-              {eventGrants.map((grant) => {
-                const target = memberSpaces.find((s) => s.spaceId === grant.targetSpaceId);
-                return (
+      <div
+        className={
+          hasSidebar
+            ? 'sl-p-calendar-detail-layout'
+            : 'sl-p-calendar-stack-lg'
+        }
+      >
+        <div className="sl-p-calendar-stack-lg min-w-0">
+          <article className="sl-panel p-6 sl-p-calendar-stack-md">
+            <div className="space-y-2">
+              <div className="sl-p-calendar-inline-meta text-xs text-sl-muted">
+                <span className="inline-flex items-center gap-1.5 font-medium text-sl-text">
                   <span
-                    key={grant.id}
-                    className="inline-flex items-center gap-1.5 text-xs text-sl-muted"
-                  >
-                    <Share2 className="h-3 w-3 text-sl-subtle" />
-                    Freigegeben für {target?.name ?? grant.targetSpaceId}
-                    {canWrite && (
-                      <button
-                        type="button"
-                        onClick={() => onRevokeGrant(grant.id)}
-                        className="hover:underline cursor-pointer"
-                        style={{ color: 'var(--sl-danger, #b91c1c)' }}
-                      >
-                        (entfernen)
-                      </button>
-                    )}
-                  </span>
-                );
-              })}
+                    className="sl-p-calendar-swatch-md"
+                    style={{ backgroundColor: spaceInfo.accentColor }}
+                  />
+                  {spaceInfo.label}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{CATEGORY_LABELS_DE[event.category]}</span>
+                <span aria-hidden="true">·</span>
+                <span
+                  style={{
+                    fontWeight: 500,
+                    color:
+                      event.status === 'CANCELLED'
+                        ? 'var(--sl-danger, #b91c1c)'
+                        : event.status === 'TENTATIVE'
+                          ? 'var(--sl-warning, #b45309)'
+                          : 'var(--sl-success, #15803d)',
+                  }}
+                >
+                  {STATUS_LABELS_DE[event.status]}
+                </span>
+                {badgeSlots && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="sl-p-calendar-slot-row">{badgeSlots}</span>
+                  </>
+                )}
+              </div>
 
-              {canWrite && shareableTargetSpaces.length > 0 && (
-                <div className="flex items-center gap-1.5">
-                  <select
-                    value={selectedShareSpace}
-                    onChange={(e) => setSelectedShareSpace(e.target.value)}
-                    className="sl-input sl-p-calendar-select-auto"
-                  >
-                    <option value="">Für Bereich freigeben…</option>
-                    {shareableTargetSpaces.map((s) => (
-                      <option key={s.spaceId} value={s.spaceId}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                  {selectedShareSpace && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onGrantToSpace(selectedShareSpace);
-                        setSelectedShareSpace('');
-                      }}
-                      className="sl-btn-primary py-1 px-2.5 text-xs"
-                    >
-                      Freigeben
-                    </button>
+              <h1
+                className={`font-display text-2xl font-semibold tracking-tight ${
+                  event.status === 'CANCELLED'
+                    ? 'text-sl-subtle line-through'
+                    : 'text-sl-heading'
+                }`}
+              >
+                {event.title}
+              </h1>
+            </div>
+
+            <dl className="sl-p-calendar-meta-grid text-sm">
+              <div>
+                <dt className="text-xs text-sl-muted">Zeitraum ({event.timezone})</dt>
+                <dd className="mt-1 font-medium text-sl-heading tabular-nums">
+                  {formatFullDateTimeDe(event.startsAt, event.endsAt, event.allDay)}
+                </dd>
+              </div>
+
+              <div>
+                <dt className="text-xs text-sl-muted">Ort</dt>
+                <dd className="mt-1 flex items-center gap-1.5 font-medium text-sl-heading">
+                  <MapPin className="h-3.5 w-3.5 text-sl-subtle shrink-0" />
+                  <span>{event.location || 'Kein Ort hinterlegt'}</span>
+                </dd>
+              </div>
+
+              <div>
+                <dt className="text-xs text-sl-muted">Wiederholung</dt>
+                <dd className="mt-1 flex items-center gap-1.5 font-medium text-sl-heading">
+                  <Repeat className="h-3.5 w-3.5 text-sl-subtle shrink-0" />
+                  <span>{formatRRuleHumanDe(event.rrule)}</span>
+                </dd>
+              </div>
+            </dl>
+
+            {event.description && (
+              <div>
+                <h2 className="text-xs font-medium text-sl-muted">Beschreibung</h2>
+                <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-sl-text whitespace-pre-line">
+                  {event.description}
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-3 border-t border-sl-border pt-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex items-center gap-2 text-xs text-sl-muted min-w-0">
+                <Link2 className="h-3.5 w-3.5 text-sl-subtle shrink-0" />
+                <span className="shrink-0">Direktlink:</span>
+                <code className="truncate rounded bg-sl-surface-2 px-2 py-0.5 font-mono text-xs text-sl-text">
+                  {entityUri}
+                </code>
+                <button
+                  type="button"
+                  onClick={handleCopyUri}
+                  className="sl-btn-ghost py-1 px-2 text-xs text-sl-accent"
+                >
+                  {copiedUri ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  {copiedUri ? 'Kopiert' : 'Kopieren'}
+                </button>
+              </div>
+
+              {event.ownerScopeType === 'space' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {eventGrants.map((grant) => {
+                    const target = memberSpaces.find(
+                      (s) => s.spaceId === grant.targetSpaceId,
+                    );
+                    return (
+                      <span
+                        key={grant.id}
+                        className="inline-flex items-center gap-1.5 text-xs text-sl-muted"
+                      >
+                        <Share2 className="h-3 w-3 text-sl-subtle" />
+                        Freigegeben für {target?.name ?? grant.targetSpaceId}
+                        {canWrite && (
+                          <button
+                            type="button"
+                            onClick={() => onRevokeGrant(grant.id)}
+                            className="hover:underline cursor-pointer"
+                            style={{ color: 'var(--sl-danger, #b91c1c)' }}
+                          >
+                            (entfernen)
+                          </button>
+                        )}
+                      </span>
+                    );
+                  })}
+
+                  {canWrite && shareableTargetSpaces.length > 0 && (
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={selectedShareSpace}
+                        onChange={(e) => setSelectedShareSpace(e.target.value)}
+                        className="sl-input sl-p-calendar-select-auto"
+                      >
+                        <option value="">Für Bereich freigeben…</option>
+                        {shareableTargetSpaces.map((s) => (
+                          <option key={s.spaceId} value={s.spaceId}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                      {selectedShareSpace && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onGrantToSpace(selectedShareSpace);
+                            setSelectedShareSpace('');
+                          }}
+                          className="sl-btn-primary py-1 px-2.5 text-xs"
+                        >
+                          Freigeben
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
             </div>
-          )}
-        </div>
-      </article>
+          </article>
 
-      {renderedSlots}
+          {attachmentsSection}
+
+          {panelSlots}
+
+          {tabSlots}
+        </div>
+
+        {hasSidebar && (
+          <aside className="sl-p-calendar-detail-sidebar sl-p-calendar-stack-md">
+            {sidebarSlots}
+          </aside>
+        )}
+      </div>
     </div>
   );
 }

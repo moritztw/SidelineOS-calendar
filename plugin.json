@@ -16,7 +16,7 @@
     "share:public-links",
     "grants:manage",
     "metrics:emit",
-    "ui:home-widget"
+    "ui:entity-embed"
   ],
   "navigation": {
     "surface": "app",
@@ -37,15 +37,38 @@
       }
     ]
   },
-  "widgets": [
+  "entities": [
     {
-      "id": "upcoming-events",
-      "title": "Nächste Termine",
-      "description": "Kommende Trainings, Spiele und Meetings im Überblick.",
+      "type": "event",
+      "kind": "item",
+      "label": "Termin",
+      "pluralLabel": "Termine",
+      "description": "Einzelner Termin (Training, Spiel, Meeting oder Turnier) inkl. Zeitraum, Ort und Wiederholung.",
+      "icon": "calendar",
+      "modes": ["chip", "card", "embed"],
       "scopes": ["user", "space"],
-      "size": "md",
-      "order": 10,
-      "routeSegment": ""
+      "pickerEnabled": true,
+      "pinnableToHome": true,
+      "supportsLiveSync": false,
+      "quickCreate": {
+        "label": "Neuen Termin erstellen",
+        "routeSegment": "new"
+      }
+    },
+    {
+      "type": "preset",
+      "presetId": "upcoming-events",
+      "kind": "preset",
+      "label": "Nächste Termine",
+      "description": "Kommende Trainings, Spiele und Meetings im gewählten Bezugskontext.",
+      "icon": "calendar",
+      "modes": ["card", "embed"],
+      "scopes": ["user", "space"],
+      "pinnableToHome": true,
+      "defaultPinned": true,
+      "defaultSpan": "half",
+      "allowedSubjectModes": ["space", "viewer", "pin_creator", "member"],
+      "defaultSubjectMode": "space"
     }
   ],
   "entityRoutes": [

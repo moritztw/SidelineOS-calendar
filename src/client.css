@@ -490,3 +490,75 @@ textarea.sl-p-calendar-field-input.sl-input {
   border-top: 1px solid var(--sl-border, #e2e8f0);
   background-color: var(--sl-surface, #ffffff);
 }
+
+/* 2-Säulen-Detail-Layout & Regionen */
+.sl-p-calendar-slot-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.sl-p-calendar-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .sl-p-calendar-detail-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+  }
+}
+
+.sl-p-calendar-detail-sidebar {
+  min-width: 0;
+}
+
+/* EntityEmbed Darstellungsmodi (chip, card, embed) */
+.sl-p-calendar-embed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: 100%;
+  padding: 0.3rem 0.65rem;
+  border-radius: 0.45rem;
+  border: 1px solid var(--sl-border, #e2e8f0);
+  background-color: var(--sl-surface, #ffffff);
+  color: var(--sl-heading, #0f172a);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.sl-p-calendar-embed-chip:hover {
+  border-color: var(--sl-accent, #1d4ed8);
+  background-color: var(--sl-hover, #f8fafc);
+}
+
+.sl-p-calendar-embed-locked {
+  cursor: default;
+  color: var(--sl-muted, #64748b);
+  background-color: var(--sl-surface-2, #f8fafc);
+}
+
+.sl-p-calendar-embed-card {
+  padding: 0.875rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.sl-p-calendar-embed-card-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sl-p-calendar-embed-full {
+  padding: 1.25rem;
+}

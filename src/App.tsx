@@ -46,13 +46,14 @@ import { AgendaView } from './plugin/ui/AgendaView';
 import { MonthWeekView } from './plugin/ui/MonthWeekView';
 import { EventDetailView } from './plugin/ui/EventDetailView';
 import { FeedsView } from './plugin/ui/FeedsView';
-import { UpcomingEventsWidget } from './plugin/ui/UpcomingEventsWidget';
 import { EventFormModal } from './plugin/ui/EventFormModal';
 import {
   COMPANION_SLOTS,
+  CoreEntityAttachmentsPreview,
   CoreEntitySlotsHost,
   type CompanionPluginId,
 } from './plugin/ui/EntitySlotsHost';
+import { CalendarEntityEmbed } from './plugin/ui/CalendarEntityEmbed';
 import { LIFECYCLE_LABELS_DE, ROLE_LABELS_DE } from './plugin/ui/formatters';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { ContractInspectorModal } from './components/ContractInspectorModal';
@@ -772,6 +773,16 @@ export default function App() {
               enabledSpaceFilterIds={enabledSpaceFilters}
               onToggleSpaceFilter={handleToggleSpaceFilter}
               canWrite={canWrite}
+              renderEntitySlots={(params) => (
+                <CoreEntitySlotsHost
+                  entityType={params.entityType}
+                  entityUri={params.entityUri}
+                  entityMeta={params.entityMeta as EntitySlotEventMeta}
+                  region={params.region}
+                  activeCompanionPlugins={activeCompanionPlugins}
+                  currentUserName={DEMO_CURRENT_USER.displayName}
+                />
+              )}
               onOpenEvent={handleOpenEvent}
               onExportEventIcs={handleExportSingleIcs}
               onCreateEvent={() =>
@@ -815,39 +826,125 @@ export default function App() {
           )}
 
           {activeRoute === 'widget' && (
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <UpcomingEventsWidget
-                scopeType={scopeType}
-                scopeLabel={scopeLabel}
-                events={scopedEvents}
-                memberSpaces={memberSpaces}
-                onOpenEvent={handleOpenEvent}
-                onOpenCalendar={() => setActiveRoute('agenda')}
-              />
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <CalendarEntityEmbed
+                  uri="sideline://calendar/preset/upcoming-events"
+                  entityType="preset"
+                  id="upcoming-events"
+                  presetId="upcoming-events"
+                  mode="card"
+                  resolved={{
+                    uri: 'sideline://calendar/preset/upcoming-events',
+                    pluginId: 'calendar',
+                    entityType: 'preset',
+                    kind: 'preset',
+                    id: 'upcoming-events',
+                    accessible: true,
+                    title: 'Nächste Termine',
+                    data: {
+                      scopeType,
+                      scopeLabel,
+                      events: scopedEvents,
+                    },
+                  }}
+                  ctx={{
+                    activeScope:
+                      scopeType === 'space'
+                        ? { type: 'space', spaceId: activeSpaceId }
+                        : { type: 'user', userId: DEMO_CURRENT_USER.userId },
+                    space: null,
+                    effectiveRole: currentSpace?.effectiveRole ?? null,
+                    memberSpaces,
+                    isReadOnly: !canWrite,
+                    navigateToUri: handleNavigateUri,
+                    navigateToView: (seg) => {
+                      if (!seg) setActiveRoute('agenda');
+                    },
+                  }}
+                />
 
-              <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-3">
-                <p className="text-xs text-slate-500">Manifest-Registrierung</p>
-                <h3 className="text-base font-semibold text-slate-900">
-                  Home-Widget Vertrag (`upcoming-events`)
-                </h3>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  Dieses Widget wird über <code className="font-mono text-xs">ui:home-widget</code>{' '}
-                  sowohl im persönlichen Start-Hub (<code className="font-mono text-xs">/me</code>)
-                  als auch in jedem Space (<code className="font-mono text-xs">/spaces/:spaceId</code>)
-                  eingebettet. Ein Klick auf einen Termin löst automatisch{' '}
-                  <code className="font-mono text-xs">sideline://calendar/event/:id</code> auf.
-                </p>
-                <dl className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-xs">
+                <section className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
                   <div>
-                    <dt className="text-slate-400">Widget-ID</dt>
-                    <dd className="mt-0.5 font-mono text-slate-800">upcoming-events</dd>
+                    <p className="text-xs text-slate-500">
+                      Säule 1 · EntityEmbed (`ui:entity-embed`)
+                    </p>
+                    <h3 className="text-base font-semibold text-slate-900">
+                      Termin-Embeds (`chip` &amp; `card`)
+                    </h3>
                   </div>
-                  <div>
-                    <dt className="text-slate-400">Größe &amp; Reihenfolge</dt>
-                    <dd className="mt-0.5 font-mono text-slate-800">size: md · order: 10</dd>
-                  </div>
-                </dl>
-              </section>
+
+                  {scopedEvents[0] ? (
+                    <div className="space-y-3">
+                      <div>
+                        <p className="mb-1.5 text-xs text-slate-500">Modus: chip</p>
+                        <CalendarEntityEmbed
+                          uri={`sideline://calendar/event/${scopedEvents[0].id}`}
+                          entityType="event"
+                          id={scopedEvents[0].id}
+                          mode="chip"
+                          resolved={{
+                            uri: `sideline://calendar/event/${scopedEvents[0].id}`,
+                            pluginId: 'calendar',
+                            entityType: 'event',
+                            kind: 'item',
+                            id: scopedEvents[0].id,
+                            accessible: true,
+                            title: scopedEvents[0].title,
+                            data: { event: scopedEvents[0] },
+                          }}
+                          ctx={{
+                            activeScope:
+                              scopeType === 'space'
+                                ? { type: 'space', spaceId: activeSpaceId }
+                                : { type: 'user', userId: DEMO_CURRENT_USER.userId },
+                            space: null,
+                            effectiveRole: currentSpace?.effectiveRole ?? null,
+                            memberSpaces,
+                            isReadOnly: !canWrite,
+                            navigateToUri: handleNavigateUri,
+                          }}
+                        />
+                      </div>
+
+                      <div>
+                        <p className="mb-1.5 text-xs text-slate-500">Modus: card</p>
+                        <CalendarEntityEmbed
+                          uri={`sideline://calendar/event/${scopedEvents[0].id}`}
+                          entityType="event"
+                          id={scopedEvents[0].id}
+                          mode="card"
+                          resolved={{
+                            uri: `sideline://calendar/event/${scopedEvents[0].id}`,
+                            pluginId: 'calendar',
+                            entityType: 'event',
+                            kind: 'item',
+                            id: scopedEvents[0].id,
+                            accessible: true,
+                            title: scopedEvents[0].title,
+                            data: { event: scopedEvents[0] },
+                          }}
+                          ctx={{
+                            activeScope:
+                              scopeType === 'space'
+                                ? { type: 'space', spaceId: activeSpaceId }
+                                : { type: 'user', userId: DEMO_CURRENT_USER.userId },
+                            space: null,
+                            effectiveRole: currentSpace?.effectiveRole ?? null,
+                            memberSpaces,
+                            isReadOnly: !canWrite,
+                            navigateToUri: handleNavigateUri,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500">
+                      Kein Termin im aktuellen Scope für die Embed-Vorschau vorhanden.
+                    </p>
+                  )}
+                </section>
+              </div>
             </div>
           )}
 
@@ -863,9 +960,13 @@ export default function App() {
                   entityType={params.entityType}
                   entityUri={params.entityUri}
                   entityMeta={params.entityMeta as EntitySlotEventMeta}
+                  region={params.region}
                   activeCompanionPlugins={activeCompanionPlugins}
                   currentUserName={DEMO_CURRENT_USER.displayName}
                 />
+              )}
+              renderEntityAttachments={(options) => (
+                <CoreEntityAttachmentsPreview {...options} />
               )}
               onBack={() => setActiveRoute('agenda')}
               onEdit={() =>

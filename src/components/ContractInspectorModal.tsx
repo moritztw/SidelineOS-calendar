@@ -67,13 +67,14 @@ const REPO_TREE_PREVIEW = `SidelineOS-calendar/
 │   └── handshakes/
 │       └── calendar-entity-slots-handshake.md
 ├── migrations/
-│   └── 001_init_plugin_calendar.sql
+│   ├── 001_init_plugin_calendar.sql
+│   └── 002_ical_single_feed_per_scope.sql
 ├── scripts/
 │   └── build-plugin.mjs           # Baut client.js, client.css & server.js
 ├── src/
-│   ├── client.tsx                 # Offizieller Frontend-Entrypoint (definierePlugin)
+│   ├── client.tsx                 # Frontend-Entrypoint (HauptAnsicht & EntityEmbed)
 │   ├── client.css                 # Isolierte .sl-p-calendar-* Klassen
-│   ├── server.ts                  # Offizieller Backend-Entrypoint (definiereBackendPlugin)
+│   ├── server.ts                  # Backend-Entrypoint (CRUD, iCal, listPickableEntities, resolveEntities)
 │   └── plugin/                    # Domain-Module, Repository, RRULE, iCal & UI-Views
 └── README.md`;
 

@@ -8,7 +8,7 @@ import {
   type CreateCalendarEventInput,
   type GrantRecord,
   type PluginAnsichtProps,
-  type PluginHomeWidgetProps,
+  type PluginEntityEmbedProps,
   type PluginLaufzeitKontext,
   type ResourceGrantRecord,
   type ScopeTyp,
@@ -23,7 +23,7 @@ import { AgendaView } from './plugin/ui/AgendaView';
 import { MonthWeekView } from './plugin/ui/MonthWeekView';
 import { EventDetailView } from './plugin/ui/EventDetailView';
 import { FeedsView } from './plugin/ui/FeedsView';
-import { UpcomingEventsWidget } from './plugin/ui/UpcomingEventsWidget';
+import { CalendarEntityEmbed } from './plugin/ui/CalendarEntityEmbed';
 import { EventFormModal } from './plugin/ui/EventFormModal';
 import { LIFECYCLE_LABELS_DE, ROLE_LABELS_DE } from './plugin/ui/formatters';
 
@@ -73,17 +73,30 @@ async function pluginFetch(
 
 function parseActiveView(
   view: string | undefined,
-): { mode: 'agenda' | 'week' | 'month' | 'feeds' | 'detail'; eventId: string | null } {
+): {
+  mode: 'agenda' | 'week' | 'month' | 'feeds' | 'detail';
+  eventId: string | null;
+  openNewModal: boolean;
+} {
   const cleaned = (view ?? '').replace(/^\/+|\/+$/g, '');
-  if (!cleaned || cleaned === 'agenda') return { mode: 'agenda', eventId: null };
-  if (cleaned === 'week') return { mode: 'week', eventId: null };
-  if (cleaned === 'month') return { mode: 'month', eventId: null };
-  if (cleaned === 'feeds') return { mode: 'feeds', eventId: null };
+  if (!cleaned || cleaned === 'agenda') {
+    return { mode: 'agenda', eventId: null, openNewModal: false };
+  }
+  if (cleaned === 'new') {
+    return { mode: 'agenda', eventId: null, openNewModal: true };
+  }
+  if (cleaned === 'week') return { mode: 'week', eventId: null, openNewModal: false };
+  if (cleaned === 'month') return { mode: 'month', eventId: null, openNewModal: false };
+  if (cleaned === 'feeds') return { mode: 'feeds', eventId: null, openNewModal: false };
   const detailMatch = /^event\/(.+)$/.exec(cleaned);
   if (detailMatch) {
-    return { mode: 'detail', eventId: decodeURIComponent(detailMatch[1]) };
+    return {
+      mode: 'detail',
+      eventId: decodeURIComponent(detailMatch[1]),
+      openNewModal: false,
+    };
   }
-  return { mode: 'agenda', eventId: null };
+  return { mode: 'agenda', eventId: null, openNewModal: false };
 }
 
 function mapResourceGrants(
@@ -128,7 +141,10 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
     const next = parseActiveView(ctx.viewSubPath || ctx.activeView || ctx.subPath || '');
     setLocalView(next.mode);
     if (next.eventId) setSelectedEventId(next.eventId);
-  }, [ctx.viewSubPath, ctx.activeView, ctx.subPath]);
+    if (next.openNewModal && !ctx.isReadOnly) {
+      setFormModal({ open: true, editingEvent: null, error: null });
+    }
+  }, [ctx.viewSubPath, ctx.activeView, ctx.subPath, ctx.isReadOnly]);
 
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [grantedEventIds, setGrantedEventIds] = useState<Set<string>>(new Set());
@@ -526,6 +542,11 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
               enabledSpaceFilterIds={enabledSpaceFilters}
               onToggleSpaceFilter={handleToggleSpaceFilter}
               canWrite={canWrite && !ctx.isReadOnly}
+              renderEntitySlots={
+                ctx.renderEntitySlots
+                  ? (params) => ctx.renderEntitySlots!(params)
+                  : undefined
+              }
               onOpenEvent={handleOpenEvent}
               onExportEventIcs={(ev) =>
                 void triggerDownloadFromEndpoint(
@@ -585,8 +606,15 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
               grants={eventGrants}
               canWrite={canWrite && !ctx.isReadOnly}
               writeBlockedReason={canWrite && !ctx.isReadOnly ? null : writeBlockedReason}
-              renderEntitySlots={(params) =>
-                ctx.renderEntitySlots ? ctx.renderEntitySlots(params) : null
+              renderEntitySlots={
+                ctx.renderEntitySlots
+                  ? (params) => ctx.renderEntitySlots!(params)
+                  : undefined
+              }
+              renderEntityAttachments={
+                ctx.renderEntityAttachments
+                  ? (options) => ctx.renderEntityAttachments!(options)
+                  : undefined
               }
               onBack={() => navigateView('agenda')}
               onEdit={() =>
@@ -627,51 +655,14 @@ export function HauptAnsicht({ ctx }: PluginAnsichtProps) {
   );
 }
 
-export function HomeWidget({ ctx }: PluginHomeWidgetProps) {
-  const [events, setEvents] = useState<CalendarEvent[]>([]);
-
-  useEffect(() => {
-    let active = true;
-    void pluginFetch(ctx, '/events')
-      .then(async (res) => {
-        if (!res.ok || !active) return;
-        const data = (await res.json()) as { events?: CalendarEvent[] };
-        if (active) setEvents(data.events ?? []);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [ctx]);
-
-  const scopeType: ScopeTyp = ctx.activeScope.type === 'space' ? 'space' : 'user';
-  const scopeLabel =
-    scopeType === 'user'
-      ? 'Mein Kalender'
-      : ctx.space?.name ?? 'Kalender';
-
-  return (
-    <UpcomingEventsWidget
-      scopeType={scopeType}
-      scopeLabel={scopeLabel}
-      events={events}
-      memberSpaces={ctx.memberSpaces}
-      onOpenEvent={(eventId) => {
-        if (ctx.navigateToUri) {
-          ctx.navigateToUri(`sideline://calendar/event/${eventId}`);
-        } else {
-          ctx.navigateToView?.(`event/${eventId}`);
-        }
-      }}
-      onOpenCalendar={() => ctx.navigateToView?.('')}
-    />
-  );
+export function EntityEmbed(props: PluginEntityEmbedProps) {
+  return <CalendarEntityEmbed {...props} />;
 }
 
 export const plugin = definierePlugin({
   manifest,
   HauptAnsicht,
-  HomeWidget,
+  EntityEmbed,
 });
 
 export const frontendPlugin = plugin;

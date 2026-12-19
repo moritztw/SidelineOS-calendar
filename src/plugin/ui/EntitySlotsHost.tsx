@@ -1,17 +1,26 @@
 import React, { Component, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   Check,
   Clock,
   Copy,
   Film,
   ListChecks,
+  Paperclip,
   Play,
+  Plus,
   QrCode,
   BarChart3,
+  Trash2,
   Users,
+  X,
 } from 'lucide-react';
-import type { EntitySlotEventMeta } from '../sdk-types';
+import type {
+  EntitySlotEventMeta,
+  EntitySlotRegion,
+  RenderEntityAttachmentsOptions,
+} from '../sdk-types';
 
 export type CompanionPluginId =
   | 'attendance'
@@ -453,20 +462,21 @@ export interface CoreEntitySlotsHostProps {
   entityType: string;
   entityUri: string;
   entityMeta: EntitySlotEventMeta;
+  region?: EntitySlotRegion;
   activeCompanionPlugins: ReadonlyArray<CompanionPluginId>;
   currentUserName: string;
 }
 
 /**
- * Implementiert die Core-Funktion `ctx.renderEntitySlots(...)` (Abschnitt 1.2 & 4).
- * - Filtert automatisch nur im Space aktivierte Plugins.
- * - Gibt exakt `null` zurück, wenn keine aktiven Slots registriert sind (keine leere Tab-Leiste!).
- * - Kapselt jeden Slot in eine eigene ErrorBoundary.
+ * Implementiert die Core-Funktion `ctx.renderEntitySlots(...)` (Säule 2, Regionen-Modell).
+ * - Filtert automatisch nur im Space aktivierte Plugins & die angeforderte `region`.
+ * - Gibt exakt `null` zurück, wenn keine aktiven Slots in dieser Region registriert sind.
  */
 export function CoreEntitySlotsHost({
   entityType,
   entityUri,
   entityMeta,
+  region,
   activeCompanionPlugins,
   currentUserName,
 }: CoreEntitySlotsHostProps) {
@@ -485,8 +495,48 @@ export function CoreEntitySlotsHost({
     return null;
   }
 
+  // Region: 'badge' (kompakter Indikator z. B. Anwesenheits-Status)
+  if (region === 'badge') {
+    if (!activeCompanionPlugins.includes('attendance')) return null;
+    return (
+      <span className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800 whitespace-nowrap">
+        <Users className="h-3 w-3" />
+        4 Zusagen
+      </span>
+    );
+  }
+
+  // Region: 'header-action' oder 'panel' (derzeit keine Demo-Slots registriert)
+  if (region === 'header-action' || region === 'panel') {
+    return null;
+  }
+
+  // Region: 'sidebar' -> Attendance-Kontextkarte
+  if (region === 'sidebar') {
+    if (cardSlots.length === 0) return null;
+    return (
+      <div className="space-y-4">
+        {cardSlots.map((slot) => (
+          <SlotErrorBoundary key={slot.id} slotLabel={slot.pluginName}>
+            {slot.id === 'attendance' && (
+              <AttendanceEntitySlot
+                entityUri={entityUri}
+                currentUserName={currentUserName}
+              />
+            )}
+          </SlotErrorBoundary>
+        ))}
+      </div>
+    );
+  }
+
+  // Region: 'tab' (oder ungefilterter Fallback)
   const effectiveTabId =
     tabSlots.find((s) => s.id === selectedTabId)?.id ?? tabSlots[0]?.id ?? null;
+
+  if (region === 'tab' && (!effectiveTabId || tabSlots.length === 0)) {
+    return null;
+  }
 
   const getTabIcon = (id: CompanionPluginId) => {
     switch (id) {
@@ -505,16 +555,17 @@ export function CoreEntitySlotsHost({
 
   return (
     <div className="space-y-6">
-      {cardSlots.map((slot) => (
-        <SlotErrorBoundary key={slot.id} slotLabel={slot.pluginName}>
-          {slot.id === 'attendance' && (
-            <AttendanceEntitySlot
-              entityUri={entityUri}
-              currentUserName={currentUserName}
-            />
-          )}
-        </SlotErrorBoundary>
-      ))}
+      {!region &&
+        cardSlots.map((slot) => (
+          <SlotErrorBoundary key={slot.id} slotLabel={slot.pluginName}>
+            {slot.id === 'attendance' && (
+              <AttendanceEntitySlot
+                entityUri={entityUri}
+                currentUserName={currentUserName}
+              />
+            )}
+          </SlotErrorBoundary>
+        ))}
 
       {tabSlots.length > 0 && effectiveTabId && (
         <section className="rounded-xl border border-slate-200 bg-white">
@@ -539,15 +590,15 @@ export function CoreEntitySlotsHost({
                 );
               })}
             </div>
-            <span className="pb-2 text-xs text-slate-400">
-              Anhänge
-            </span>
+            <span className="pb-2 text-xs text-slate-400">Kontext-Werkzeuge</span>
           </div>
 
           <div className="p-5">
             <SlotErrorBoundary
               key={effectiveTabId}
-              slotLabel={tabSlots.find((s) => s.id === effectiveTabId)?.pluginName ?? effectiveTabId}
+              slotLabel={
+                tabSlots.find((s) => s.id === effectiveTabId)?.pluginName ?? effectiveTabId
+              }
             >
               {effectiveTabId === 'timetable' && <TimetableTabSlot eventMeta={entityMeta} />}
               {effectiveTabId === 'video' && <VideoTabSlot entityUri={entityUri} />}
@@ -558,5 +609,214 @@ export function CoreEntitySlotsHost({
         </section>
       )}
     </div>
+  );
+}
+
+interface DemoAttachmentItem {
+  uri: string;
+  kind: 'play' | 'video' | 'runbook';
+  title: string;
+  subtitle: string;
+  badge: string;
+}
+
+const DEMO_PICKABLE_ATTACHMENTS: DemoAttachmentItem[] = [
+  {
+    uri: 'sideline://playbook/play/play_mesh_01',
+    kind: 'play',
+    title: 'Mesh Concept · Trips Right',
+    subtitle: 'Playbook Offense 2026 · Aktualisiert vor 2 Tagen',
+    badge: 'Play',
+  },
+  {
+    uri: 'sideline://video/reel/reel_scrimmage_14',
+    kind: 'video',
+    title: 'Scrimmage Halbzeit 1 · Taktik-Totale',
+    subtitle: '46:18 · 14 Szenen-Marker',
+    badge: 'Video',
+  },
+  {
+    uri: 'sideline://timetable/runbook/rb_training_di',
+    kind: 'runbook',
+    title: 'Trainingsplan Dienstag (105 Min.)',
+    subtitle: '4 Blöcke · Offense & Defense Spuren',
+    badge: 'Ablaufplan',
+  },
+];
+
+/**
+ * Lokale Vorschau-Simulation für `ctx.renderEntityAttachments(...)` (Säule 1 / core.entity_links).
+ */
+export function CoreEntityAttachmentsPreview({
+  sourceUri,
+  title = 'Anhänge',
+  addButtonLabel = 'Anhang hinzufügen',
+  editable = true,
+}: RenderEntityAttachmentsOptions) {
+  const [attachedUrisBySource, setAttachedUrisBySource] = useState<
+    Record<string, string[]>
+  >({
+    [sourceUri]: ['sideline://playbook/play/play_mesh_01'],
+  });
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const attachedUris = attachedUrisBySource[sourceUri] ?? [];
+  const attachedItems = attachedUris
+    .map((u) => DEMO_PICKABLE_ATTACHMENTS.find((item) => item.uri === u))
+    .filter((item): item is DemoAttachmentItem => Boolean(item));
+  const availableItems = DEMO_PICKABLE_ATTACHMENTS.filter(
+    (item) => !attachedUris.includes(item.uri),
+  );
+
+  const handleAttach = (uri: string) => {
+    setAttachedUrisBySource((prev) => ({
+      ...prev,
+      [sourceUri]: [...(prev[sourceUri] ?? []), uri],
+    }));
+    setPickerOpen(false);
+  };
+
+  const handleRemove = (uri: string) => {
+    setAttachedUrisBySource((prev) => ({
+      ...prev,
+      [sourceUri]: (prev[sourceUri] ?? []).filter((u) => u !== uri),
+    }));
+  };
+
+  const renderIcon = (kind: DemoAttachmentItem['kind']) => {
+    if (kind === 'play') return <BookOpen className="h-4 w-4 text-blue-700 shrink-0" />;
+    if (kind === 'video') return <Film className="h-4 w-4 text-emerald-700 shrink-0" />;
+    return <ListChecks className="h-4 w-4 text-amber-700 shrink-0" />;
+  };
+
+  return (
+    <section className="sl-panel p-5 sl-p-calendar-stack-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Paperclip className="h-4 w-4 text-sl-subtle" />
+          <h2 className="text-base font-semibold text-sl-heading">{title}</h2>
+          <span className="text-xs text-sl-muted tabular-nums">
+            ({attachedItems.length})
+          </span>
+        </div>
+
+        {editable && (
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            className="sl-btn-secondary py-1.5 px-3 text-xs"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {addButtonLabel}
+          </button>
+        )}
+      </div>
+
+      {attachedItems.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-sl-border px-4 py-6 text-center text-xs text-sl-muted">
+          Noch keine Anhänge verknüpft. Füge Plays, Videos oder Ablaufpläne hinzu.
+        </p>
+      ) : (
+        <div className="divide-y divide-sl-border rounded-lg border border-sl-border bg-sl-surface">
+          {attachedItems.map((item) => (
+            <div
+              key={item.uri}
+              className="flex items-center justify-between gap-3 px-4 py-3"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                {renderIcon(item.kind)}
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm font-medium text-sl-heading">
+                      {item.title}
+                    </span>
+                    <span className="text-xs text-sl-muted">· {item.badge}</span>
+                  </div>
+                  <p className="truncate text-xs text-sl-muted">{item.subtitle}</p>
+                </div>
+              </div>
+              {editable && (
+                <button
+                  type="button"
+                  onClick={() => handleRemove(item.uri)}
+                  aria-label={`${item.title} entfernen`}
+                  className="sl-btn-ghost py-1 px-2 text-xs text-sl-muted hover:text-rose-700"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {pickerOpen && (
+        <div
+          className="sl-p-calendar-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={addButtonLabel}
+          onClick={() => setPickerOpen(false)}
+        >
+          <div
+            className="sl-p-calendar-modal-dialog"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sl-p-calendar-modal-header">
+              <div>
+                <h3 className="text-base font-semibold text-sl-heading">
+                  {addButtonLabel}
+                </h3>
+                <p className="text-xs text-sl-muted">
+                  Wähle einen Inhalt zum Anhängen an diesen Termin.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPickerOpen(false)}
+                className="sl-btn-ghost p-1"
+                aria-label="Schließen"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="sl-p-calendar-modal-body">
+              {availableItems.length === 0 ? (
+                <p className="py-4 text-center text-sm text-sl-muted">
+                  Alle verfügbaren Beispiel-Inhalte sind bereits angehängt.
+                </p>
+              ) : (
+                <div className="divide-y divide-sl-border rounded-lg border border-sl-border">
+                  {availableItems.map((item) => (
+                    <button
+                      key={item.uri}
+                      type="button"
+                      onClick={() => handleAttach(item.uri)}
+                      className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-sl-hover cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {renderIcon(item.kind)}
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-sl-heading">
+                            {item.title}
+                          </p>
+                          <p className="truncate text-xs text-sl-muted">
+                            {item.subtitle}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-medium text-sl-accent shrink-0">
+                        Anhängen
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

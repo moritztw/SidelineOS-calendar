@@ -16,11 +16,11 @@ Offizielles Kalender-Plugin für **SidelineOS Core v0.3.0** (`@sidelineos/plugin
 
 | Richtung | Schnittstelle | Beschreibung |
 | --- | --- | --- |
-| **Ausgehend (Entity-URI)** | `sideline://calendar/event/:id` | Eindeutige Referenz für Suche, Benachrichtigungen, Grants und Verlinkungen. |
-| **Ausgehend (Entity-Slots)** | `calendar.event.detail.header`, `calendar.event.detail.sidebar`, `calendar.event.detail.tab`, `calendar.event.card.badges` | Erweiterungspunkte für fremde Plugins an jedem Termin. |
-| **Ausgehend (Widget)** | `upcoming-events` (`small` / `medium`) | Startseiten-Widget *Nächste Termine*. |
-| **Eingehend (Permissions)** | `db:plugin-schema`, `notifications:send`, `share:public-links`, `grants:manage`, `metrics:emit`, `ui:home-widget` | Minimaler Berechtigungssatz in `plugin.json`. |
-| **Eingehend (Core-API)** | `ctx.db`, `ctx.grants`, `ctx.notifications`, `ctx.metrics`, `ctx.activeScope`, `ctx.isReadOnly` | Vollständige Laufzeit-Integration gemäß SDK v3.0. |
+| **Ausgehend (Entity & Embed)** | `sideline://calendar/event/:id` (`chip`, `card`, `embed`) | Durchsuchbar (`listPickableEntities`), auflösbar (`resolveEntities`), anhängbar und überall über `EntityEmbed` einbettbar. |
+| **Ausgehend (Preset)** | `sideline://calendar/preset/upcoming-events` (`card`, `embed`) | Anheftbare Live-Ansicht *Nächste Termine* für Mein Bereich & Space-Hub (`allowedSubjectModes: space, viewer, pin_creator, member`). |
+| **Ausgehend (Kontext-Slots)** | `entityType: "event"` mit `region: "badge" \| "header-action" \| "sidebar" \| "panel" \| "tab"` | Erweiterungspunkte für kontextbezogene Funktionen fremder Module (z. B. Anwesenheit). |
+| **Eingehend (Permissions)** | `db:plugin-schema`, `notifications:send`, `share:public-links`, `grants:manage`, `metrics:emit`, `ui:entity-embed` | Minimaler Berechtigungssatz in `plugin.json`. |
+| **Eingehend (Core-API)** | `ctx.db`, `ctx.grants`, `ctx.notifications`, `ctx.metrics`, `ctx.renderEntityAttachments`, `ctx.renderEntitySlots`, `ctx.isReadOnly` | Vollständige Laufzeit-Integration gemäß SDK v3.0. |
 
 ## Lokaler Quickstart
 

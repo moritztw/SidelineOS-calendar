@@ -73,6 +73,8 @@ export type PluginPermission =
   | 'ui:home-widget'
   | 'ui:profile-tab'
   | 'ui:entity-slot'
+  | 'ui:entity-embed'
+  | 'entities:data-export'
   | 'ui:account-panel'
   | 'ui:space-panel'
   | 'ui:system-panel';
@@ -101,6 +103,37 @@ export interface PluginWidgetDefinition {
   routeSegment: string;
 }
 
+export type EntityDisplayMode = 'chip' | 'card' | 'embed' | 'stage';
+export type EntityKind = 'item' | 'preset';
+export type EntityPresetSubjectMode = 'viewer' | 'space' | 'pin_creator' | 'member';
+export type EntitySlotRegion = 'badge' | 'header-action' | 'sidebar' | 'panel' | 'tab';
+
+export interface PluginEntityQuickCreate {
+  label: string;
+  routeSegment: string;
+}
+
+export interface PluginEntityDeclaration {
+  type: string;
+  presetId?: string;
+  kind: EntityKind;
+  label: string;
+  pluralLabel?: string;
+  description?: string;
+  icon?: string;
+  modes: EntityDisplayMode[];
+  scopes: ScopeTyp[];
+  pickerEnabled?: boolean;
+  pinnableToHome?: boolean;
+  defaultPinned?: boolean;
+  defaultSpan?: 'half' | 'full';
+  supportsLiveSync?: boolean;
+  quickCreate?: PluginEntityQuickCreate;
+  dataSchemas?: string[];
+  allowedSubjectModes?: EntityPresetSubjectMode[];
+  defaultSubjectMode?: EntityPresetSubjectMode;
+}
+
 export interface EntityRouteDefinition {
   entityType: string;
   routeTemplate: string;
@@ -112,6 +145,7 @@ export interface EntitySlotDeclaration {
   label: string;
   labelEn?: string;
   order?: number;
+  region?: EntitySlotRegion;
   placement?: 'card' | 'tab';
 }
 
@@ -130,11 +164,14 @@ export interface PluginManifest {
     scopes: PluginScopeEbene[];
     section?: PluginNavigationSection;
     order?: number;
+    layout?: 'standard' | 'wide';
+    defaultSidebarCollapsed?: boolean;
     sidebarGroups?: SidebarGroup[];
   };
   storagePrefix?: string;
   repositoryUrl?: string;
   author?: string;
+  entities?: PluginEntityDeclaration[];
   widgets?: PluginWidgetDefinition[];
   entityRoutes?: EntityRouteDefinition[];
   entitySlots?: EntitySlotDeclaration[];
@@ -317,6 +354,8 @@ export interface EntitySlotEventMeta {
   spaceId: string | null;
   category?: CalendarEventCategory;
   allDay?: boolean;
+  rrule?: string | null;
+  recurrenceParentId?: string | null;
 }
 
 export interface RenderEntitySlotsParams {
@@ -325,8 +364,91 @@ export interface RenderEntitySlotsParams {
   entityId?: string;
   entityTitle?: string;
   spaceId?: string | null;
+  region?: EntitySlotRegion;
   entityMeta?: EntitySlotEventMeta | Record<string, unknown>;
   placement?: 'card' | 'tab';
+}
+
+export interface EntitySummaryField {
+  label: string;
+  value: string;
+}
+
+export interface PickableEntityItem {
+  uri: string;
+  pluginId: PluginId;
+  entityType: string;
+  kind?: EntityKind;
+  id: string;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+  icon?: string;
+  thumbnailUrl?: string | null;
+  accentColor?: string | null;
+  spaceId?: string | null;
+  updatedAt?: string;
+}
+
+export interface ResolveEntityRequest {
+  uri: string;
+  entityType: string;
+  id: string;
+  config?: Record<string, unknown>;
+  subjectMode?: EntityPresetSubjectMode;
+  subjectUserUuid?: string | null;
+}
+
+export interface ResolvedEntitySummary {
+  uri: string;
+  pluginId: PluginId;
+  entityType: string;
+  kind?: EntityKind;
+  id: string;
+  accessible: boolean;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+  icon?: string;
+  thumbnailUrl?: string | null;
+  accentColor?: string | null;
+  spaceId?: string | null;
+  unavailableReason?: 'FORBIDDEN' | 'NOT_FOUND' | 'ARCHIVED' | 'UNAVAILABLE';
+  summaryFields?: EntitySummaryField[];
+  data?: Record<string, unknown>;
+}
+
+export interface EntityLiveSessionBridge {
+  sessionId: string;
+  role: 'presenter' | 'spectator';
+  state: Record<string, unknown>;
+  onStateChange?: (patch: Record<string, unknown>) => void;
+}
+
+export interface RenderEntityAttachmentsOptions {
+  sourceUri: string;
+  spaceId?: string | null;
+  title?: string;
+  addButtonLabel?: string;
+  allowedKinds?: EntityKind[];
+  allowedEntityTypes?: string[];
+  editable?: boolean;
+}
+
+export interface OpenEntityPickerOptions {
+  title?: string;
+  allowedKinds?: EntityKind[];
+  allowedEntityTypes?: string[];
+  requiredDataSchema?: string;
+  multiple?: boolean;
+  onSelect?: (items: PickableEntityItem[]) => void;
+}
+
+export interface RenderEntityOptions {
+  uri: string;
+  mode: EntityDisplayMode;
+  config?: Record<string, unknown>;
+  liveSession?: EntityLiveSessionBridge;
 }
 
 export interface PluginLaufzeitKontext {
@@ -346,6 +468,9 @@ export interface PluginLaufzeitKontext {
   navigateToView?: (routeSegment: string) => void;
   navigateToUri?: (uri: string) => void;
   renderEntitySlots?: (params: RenderEntitySlotsParams) => ReactNode;
+  renderEntityAttachments?: (options: RenderEntityAttachmentsOptions) => ReactNode;
+  openEntityPicker?: (options: OpenEntityPickerOptions) => Promise<PickableEntityItem[] | null> | void;
+  renderEntity?: (options: RenderEntityOptions) => ReactNode;
   apiFetch?: (subPfad: string, init?: RequestInit) => Promise<Response>;
 }
 
@@ -353,15 +478,24 @@ export interface PluginAnsichtProps {
   ctx: PluginLaufzeitKontext;
 }
 
-export interface PluginHomeWidgetProps {
-  widgetId: string;
+export interface PluginEntityEmbedProps {
+  uri: string;
+  entityType: string;
+  id: string;
+  presetId?: string;
+  mode: EntityDisplayMode;
+  resolved?: ResolvedEntitySummary | null;
+  config?: Record<string, unknown>;
+  subjectMode?: EntityPresetSubjectMode;
+  subjectUserUuid?: string | null;
+  liveSession?: EntityLiveSessionBridge;
   ctx: PluginLaufzeitKontext;
 }
 
 export interface SidelinePlugin {
   manifest: PluginManifest;
   HauptAnsicht?: ComponentType<PluginAnsichtProps>;
-  HomeWidget?: ComponentType<PluginHomeWidgetProps>;
+  EntityEmbed?: ComponentType<PluginEntityEmbedProps>;
 }
 
 export interface PluginHttpRequest {
@@ -405,6 +539,19 @@ export interface PluginMigrationDef {
   sql: string;
 }
 
+export interface PluginEntityHookContext {
+  pluginId: PluginId;
+  manifest: PluginManifest;
+  db: PluginDbScope;
+  user?: BenutzerKonto;
+  activeScope?: ActiveScope;
+  space?: SpaceKontext | null;
+  effectiveRole?: SpaceRolle | null;
+  userTags?: string[];
+  memberSpaces?: readonly MemberSpaceSummary[];
+  grants?: PluginGrantsScope;
+}
+
 export interface SidelineBackendPlugin {
   manifest: PluginManifest;
   migrations?: ReadonlyArray<PluginMigrationDef>;
@@ -429,6 +576,18 @@ export interface SidelineBackendPlugin {
       grants?: PluginGrantsScope;
     },
   ) => Promise<readonly PluginSearchResultItem[]>;
+  listPickableEntities?: (
+    params: { query: string; entityType?: string; limit: number },
+    ctx: PluginEntityHookContext,
+  ) => Promise<readonly PickableEntityItem[]>;
+  resolveEntities?: (
+    params: { requests: readonly ResolveEntityRequest[] },
+    ctx: PluginEntityHookContext,
+  ) => Promise<readonly ResolvedEntitySummary[]>;
+  exportEntityData?: (
+    params: { uri: string; entityType: string; id: string; schema: string },
+    ctx: PluginEntityHookContext,
+  ) => Promise<unknown>;
 }
 
 export function definierePlugin(plugin: SidelinePlugin): SidelinePlugin {
